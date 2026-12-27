@@ -54,6 +54,23 @@ button:focus-visible, select:focus-visible { outline: 4px solid rgba(67, 152, 22
 .brand-copy b { display: block; font-size: 21px; line-height: 1.05; font-weight: 900; letter-spacing: .04em; color: #163a58; }
 .brand-copy small { display: block; color: var(--muted); font-size: 9px; font-weight: 800; letter-spacing: .12em; margin-top: 5px; }
 .header-stats { display: flex; align-items: center; gap: 9px; }
+.back-defense-link {
+  height: 42px; padding: 0 13px 0 8px; display: inline-flex; align-items: center; gap: 7px;
+  border-radius: 14px; color: #4e3200; background: linear-gradient(145deg, #ffe076, #ffb83d);
+  box-shadow: 0 8px 18px rgba(225, 153, 31, .24); text-decoration: none; font-size: 10px; font-weight: 900;
+  transition: .2s; white-space: nowrap;
+}
+.back-defense-link span { width: 27px; height: 27px; display: grid; place-items: center; border-radius: 8px; background: rgba(79, 49, 0, .13); font-size: 14px; }
+.back-defense-link:hover { transform: translateY(-2px); box-shadow: 0 12px 23px rgba(225, 153, 31, .32); }
+.back-defense-mobile {
+  position: fixed; right: 20px; bottom: 16px; z-index: 95; height: 44px; padding: 0 14px 0 8px;
+  display: none; align-items: center; gap: 7px; border-radius: 14px; color: #4e3200;
+  background: linear-gradient(145deg, #ffe076, #ffb83d); border: 1px solid rgba(255,255,255,.55);
+  box-shadow: 0 12px 28px rgba(64, 47, 8, .3); text-decoration: none; font-size: 10px; font-weight: 900;
+  white-space: nowrap;
+}
+.back-defense-mobile span { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; background: rgba(79, 49, 0, .13); font-size: 14px; }
+body:has(#homeView[hidden]) .back-defense-mobile { display: inline-flex; }
 .stat-pill, .header-btn, .header-icon-btn {
   height: 42px; border: 1px solid var(--line); background: rgba(255,255,255,.78); border-radius: 14px;
   display: flex; align-items: center; gap: 5px; box-shadow: 0 4px 14px rgba(40, 94, 137, .05);
@@ -430,6 +447,8 @@ button.sort-bin, button.share-bin { cursor: pointer; } button.sort-bin:hover, bu
 }
 
 @media (max-width: 760px) {
+  .header-stats > .back-defense-link { display: none; }
+  .back-defense-mobile { right: 12px; bottom: 14px; display: inline-flex; }
   .site-header { height: 66px; padding: 0 12px; }
   .brand-logo { width: 41px; height: 41px; border-radius: 14px; } .brand-logo svg { width: 38px; height: 38px; } .brand-copy b { font-size: 17px; } .brand-copy small { display: none; }
   .header-stats { gap: 5px; } .stat-pill { height: 36px; padding: 0 8px; border-radius: 11px; } .stat-pill small { display: none; } .stat-pill span { font-size: 14px; } .stat-pill b { font-size: 12px; }
