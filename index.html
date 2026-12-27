@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#49a6df">
+  <meta name="description" content="数学保卫战：用人教版小学数学知识答题充能、种植植物、抵御错题怪波次的塔防学习游戏。">
+  <title>数学保卫战 · 答题种植物，守住智慧花园</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/game.css">
+</head>
+<body>
+  <section class="lobby" id="lobbyView">
+    <header class="lobby-header">
+      <a class="game-brand" href="#" id="lobbyHome">
+        <span class="brand-badge" aria-hidden="true"><i>＋</i><i>×</i><i>＝</i></span>
+        <span><b>数学保卫战</b><small>MATH DEFENSE · 智慧花园</small></span>
+      </a>
+      <nav class="lobby-nav">
+        <button class="nav-ghost" id="howBtn">怎么玩</button>
+        <a class="nav-practice" href="practice.html"><span>📘</span> 章节练习模式</a>
+      </nav>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-sky" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="hero-copy">
+          <span class="hero-tag"><i></i> 人教版二年级上册 · 2025 新教材专项</span>
+          <h1>答对数学题，<br><em>种出植物守住花园！</em></h1>
+          <p>阳光会掉落，错题怪会一波波靠近。把数学题变成智慧炮弹，种下算术射手、阳光花、坚果卫士和星星法师，守住 5 波进攻。</p>
+          <div class="hero-actions">
+            <button class="hero-start" id="quickStartBtn"><span>立即开始保卫战</span><i>▶</i></button>
+            <button class="hero-secondary" id="scrollUnitsBtn">选择知识战场</button>
+          </div>
+          <div class="hero-features"><span>⚔ 答题即攻击</span><span>🌱 4 种植物</span><span>👾 4 种错题怪</span><span>🏆 5 波关卡</span></div>
+        </div>
+        <div class="hero-stage" aria-hidden="true">
+          <div class="hero-sun">☀</div>
+          <div class="hero-plant plant-sun"><span class="petals"></span><span class="face">◕‿◕</span><i class="stem"></i></div>
+          <div class="hero-plant plant-pea"><span class="pea-head"><i></i></span><i class="stem"></i><span class="leaf l1"></span><span class="leaf l2"></span></div>
+          <div class="hero-shot"><i>＋</i></div>
+          <div class="hero-zombie z1"><span class="z-head"><i></i><i></i><b>?</b></span><span class="z-body">×</span></div>
+          <div class="hero-zombie z2"><span class="z-head"><i></i><i></i><b>!</b></span><span class="z-body">−</span></div>
+          <div class="hero-ground"></div>
+        </div>
+      </section>
+
+      <section class="how-strip">
+        <article><span class="how-num">1</span><div><b>看题作答</b><small>答对发射智慧炮弹并增加阳光，连续答对伤害更高。</small></div></article>
+        <article><span class="how-num">2</span><div><b>收集阳光</b><small>点击掉落的阳光，在草坪格子里种下喜欢的植物。</small></div></article>
+        <article><span class="how-num">3</span><div><b>守住 5 波</b><small>植物会自动战斗，数学答题会触发炮弹和全屏智慧风暴。</small></div></article>
+      </section>
+
+      <section class="unit-section" id="unitSection">
+        <div class="section-title">
+          <div><span class="eyebrow">CHOOSE YOUR BATTLEFIELD</span><h2>选择知识战场</h2><p>每个战场对应 2025 新教材的一个单元，题目会随所选课时变化。</p></div>
+          <div class="record-box"><span>我的战绩</span><b id="lobbyBestScore">0</b><small>最高分</small><b id="lobbyClears">0</b><small>通关次数</small></div>
+        </div>
+        <div class="unit-grid" id="unitGrid"></div>
+      </section>
+
+      <section class="launch-panel" id="launchPanel">
+        <div class="launch-art" id="launchArt">🧺</div>
+        <div class="launch-info"><span class="eyebrow" id="launchUnitLabel">第一单元</span><h2 id="launchUnitTitle">分类与整理</h2><p id="launchUnitDesc">选择具体课时，开始保卫花园。</p></div>
+        <label class="launch-select"><span>出战课时</span><select id="stageSelect"></select></label>
+        <label class="launch-select difficulty"><span>战斗难度</span><select id="difficultySelect"><option value="normal">标准模式 · 适合初学</option><option value="hard">挑战模式 · 敌潮增强</option></select></label>
+        <button class="launch-btn" id="launchBtn"><span>开始保卫战</span><i>⚔</i></button>
+      </section>
+    </main>
+    <footer class="lobby-footer"><span>数学保卫战 · 在答题与布阵中掌握数学</span><span>进度保存在本机浏览器 · 无需登录</span></footer>
+  </section>
+
+  <section class="battle" id="battleView" hidden>
+    <header class="battle-header">
+      <button class="battle-back" id="backToLobbyBtn"><span>←</span><b>返回大厅</b></button>
+      <div class="battle-title"><span id="battleUnitIcon">🧺</span><div><small id="battleUnitLabel">第一单元 · 分类与整理</small><h1 id="battleStageTitle">按给定标准分类</h1></div></div>
+      <div class="battle-hud">
+        <div class="hud-pill wave-pill"><span>波次</span><b id="waveText">1 / 5</b></div>
+        <div class="hud-pill sun-pill"><span class="sun-icon">☀</span><b id="sunText">200</b></div>
+        <div class="hud-pill defend-pill"><span>🏠</span><div class="mini-hearts" id="houseHearts"></div></div>
+        <div class="hud-pill score-pill"><span>得分</span><b id="scoreText">0</b></div>
+        <button class="hud-btn" id="pauseBtn" title="暂停">Ⅱ</button>
+        <button class="hud-btn" id="battleSoundBtn" title="音效">♪</button>
+      </div>
+    </header>
+
+    <main class="battle-layout">
+      <section class="battle-main">
+        <div class="canvas-shell" id="canvasShell">
+          <canvas id="battleCanvas" width="960" height="560" aria-label="数学保卫战草坪战场"></canvas>
+          <div class="wave-banner" id="waveBanner"><small>WAVE</small><b id="waveBannerTitle">第 1 波来袭</b><span id="waveBannerSub">错题怪正在靠近花园</span></div>
+          <div class="wisdom-storm-text" id="stormText">智慧风暴！</div>
+          <div class="canvas-tip" id="canvasTip">先选下方的植物卡片，再点击草坪格子种植</div>
+          <div class="pause-overlay" id="pauseOverlay" hidden><span>Ⅱ</span><b>战斗已暂停</b><button id="resumeBtn">继续战斗</button></div>
+          <div class="damage-flash" id="damageFlash"></div>
+        </div>
+
+        <div class="seed-bank-wrap">
+          <div class="seed-bank" id="seedBank"></div>
+          <button class="shovel-btn" id="shovelBtn" title="铲除植物"><span>⛏</span><b>铲子</b></button>
+        </div>
+        <div class="battle-foot-hint"><span>💡 点击战场上的阳光可以收集；答对数学题会立刻向最靠近房子的错题怪发射智慧炮弹。</span><span id="battleTimer">00:00</span></div>
+      </section>
+
+      <aside class="math-console" id="mathConsole">
+        <div class="console-head">
+          <div><span class="eyebrow">MATH POWER</span><h2>数学充能台</h2></div>
+          <span class="streak-pill" id="streakPill">🔥 连对 0</span>
+        </div>
+        <div class="wisdom-meter"><div class="wisdom-label"><span>智慧能量</span><b id="wisdomText">0 / 100</b></div><div class="wisdom-track"><i id="wisdomFill"></i></div><small>答对 +20；满 100 自动释放全屏“智慧风暴”</small></div>
+        <div class="math-question-card" id="mathQuestionCard">
+          <div class="question-meta"><span id="questionSkill">本关知识</span><em id="questionNumber">第 1 题</em></div>
+          <p class="question-text" id="gameQuestionText">题目加载中…</p>
+          <div class="game-options" id="gameOptions"></div>
+          <div class="game-feedback" id="gameFeedback" hidden><b id="gameFeedbackTitle"></b><p id="gameFeedbackText"></p></div>
+        </div>
+        <div class="console-stats">
+          <div><span>答对</span><b id="mathCorrect">0</b></div><div><span>答错</span><b id="mathWrong">0</b></div><div><span>正确率</span><b id="mathAccuracy">--</b></div>
+        </div>
+        <div class="power-preview"><div class="power-icon">⚡</div><div><b id="powerTitle">智慧炮弹就绪</b><p id="powerText">答对后攻击最靠近房子的错题怪，基础伤害 38。</p></div></div>
+      </aside>
+    </main>
+
+    <div class="battle-result" id="battleResult" hidden>
+      <div class="result-panel" id="resultPanel">
+        <div class="result-confetti" id="resultConfetti"></div>
+        <span class="result-label" id="resultLabel">VICTORY</span>
+        <div class="result-stars" id="resultStars"><span>★</span><span>★</span><span>★</span></div>
+        <h1 id="resultTitle">花园守住了！</h1>
+        <p id="resultSubtitle">你用数学和植物击退了全部错题怪</p>
+        <div class="result-grid">
+          <div><span>最终得分</span><b id="resultScore">0</b></div><div><span>答题正确</span><b id="resultCorrect">0 / 0</b></div><div><span>击败怪物</span><b id="resultKills">0</b></div><div><span>最高连对</span><b id="resultStreak">0</b></div>
+        </div>
+        <div class="result-tip" id="resultTip"><span>🦊</span><p>数学就是最厉害的武器！</p></div>
+        <div class="result-actions"><button class="result-secondary" id="resultLobbyBtn">返回大厅</button><button class="result-primary" id="resultAgainBtn">再战一次 →</button></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="modal-layer" id="howModal" role="dialog" aria-modal="true">
+    <div class="how-modal">
+      <button class="modal-x" id="howCloseBtn">×</button>
+      <span class="eyebrow">HOW TO PLAY</span><h2>数学保卫战怎么玩？</h2>
+      <div class="how-grid">
+        <article><span>⚡</span><h3>答对题 = 发射炮弹</h3><p>右侧数学充能台会不断出题。答对立刻攻击最靠近房子的错题怪、获得 15 阳光和 20 智慧能量；连续答对 3 题后炮弹伤害提升。</p></article>
+        <article><span>🌻</span><h3>种植物 = 自动防守</h3><p>阳光花生产阳光，算术射手自动攻击同一行，坚果卫士阻挡怪物，星星法师造成高伤害和相邻行溅射。</p></article>
+        <article><span>☀</span><h3>点击阳光 = 部署资源</h3><p>天空会掉落阳光，阳光花也会产出。先选植物卡片，再点草坪格子种植；选铲子后可以移除植物。</p></article>
+        <article><span>🌀</span><h3>智慧风暴 = 全屏大招</h3><p>智慧能量到 100 时会自动释放风暴，对所有错题怪造成大量伤害。答错不会结束游戏，认真看解析后继续答题。</p></article>
+      </div>
+      <button class="how-ok" id="howOkBtn">知道了，去保卫花园</button>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+  <script src="js/curriculum.js"></script>
+  <script src="js/generators.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>

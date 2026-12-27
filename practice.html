@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#52a8e8">
+  <meta name="description" content="面向小学一至六年级的数学闯关学习应用，同步人教版等教材章节，用游戏化练习掌握知识。">
+  <title>数星球 · 小学数学闯关乐园</title>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <!-- 学习首页 -->
+    <section class="home-view" id="homeView">
+      <header class="site-header">
+        <a class="brand" href="#" id="brandHome" aria-label="数星球首页">
+          <span class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 60 60"><circle cx="30" cy="31" r="21" fill="#ffcf56"/><path d="M13 31c7-6 14-6 21 0s14 6 21 0" fill="none" stroke="#fff5d2" stroke-width="4" stroke-linecap="round"/><circle cx="25" cy="25" r="3" fill="#173653"/><circle cx="37" cy="25" r="3" fill="#173653"/><path d="M24 36c4 4 9 4 13 0" fill="none" stroke="#173653" stroke-width="3" stroke-linecap="round"/><path d="m46 8 2.5 5.5L54 16l-5.5 2.5L46 24l-2.5-5.5L38 16l5.5-2.5Z" fill="#ff8b68"/><circle cx="12" cy="12" r="3" fill="#72c9b2"/><path d="M9 49h42" stroke="#e98255" stroke-width="4" stroke-linecap="round"/></svg>
+          </span>
+          <span class="brand-copy"><b>数星球</b><small>小学数学闯关乐园</small></span>
+        </a>
+        <div class="header-stats">
+          <div class="stat-pill star-pill" title="累计获得的星星"><span>★</span><b id="headerStars">0</b><small>星星</small></div>
+          <div class="stat-pill energy-pill" title="累计学习能量"><span>⚡</span><b id="headerEnergy">0</b><small>能量</small></div>
+          <button class="header-btn mistake-btn" id="openMistakesBtn"><span>📕</span><b>错题本</b><em id="mistakeCount">0</em></button>
+          <button class="header-icon-btn" id="homeHelpBtn" aria-label="玩法与家长说明" title="玩法与家长说明">?</button>
+        </div>
+      </header>
+
+      <main class="home-main">
+        <section class="hero-card">
+          <div class="hero-copy">
+            <span class="hero-kicker">每天 10 分钟 · 玩着学数学</span>
+            <h1>选择你的年级，<br><em>出发去数学星球！</em></h1>
+            <p id="heroMotto">我会数数，也会认真思考！</p>
+            <div class="grade-picker" id="gradePicker" role="tablist" aria-label="选择年级">
+              <button data-grade="1" class="active"><i>1</i><span>一年级</span></button>
+              <button data-grade="2"><i>2</i><span>二年级</span></button>
+              <button data-grade="3"><i>3</i><span>三年级</span></button>
+              <button data-grade="4"><i>4</i><span>四年级</span></button>
+              <button data-grade="5"><i>5</i><span>五年级</span></button>
+              <button data-grade="6"><i>6</i><span>六年级</span></button>
+            </div>
+          </div>
+          <div class="hero-art" aria-hidden="true">
+            <div class="hero-cloud cloud-one"></div><div class="hero-cloud cloud-two"></div>
+            <div class="planet-orbit"></div>
+            <div class="hero-planet">
+              <span class="planet-symbol sym-one">＋</span><span class="planet-symbol sym-two">×</span><span class="planet-symbol sym-three">÷</span><span class="planet-symbol sym-four">π</span>
+              <div class="planet-face"><i></i><i></i><b></b></div>
+              <div class="planet-ring"></div>
+            </div>
+            <div class="mascot-bubble"><span class="mascot-face">🦊</span><div><b>小星老师</b><small>准备好了吗？</small></div></div>
+            <div class="reward-float reward-a">★ +1</div><div class="reward-float reward-b">⚡ +10</div>
+          </div>
+        </section>
+
+        <div class="home-grid">
+          <section class="map-section">
+            <div class="section-heading map-heading">
+              <div>
+                <span class="eyebrow">ADVENTURE MAP</span>
+                <h2><span id="mapGradeTitle">一年级</span> · 闯关地图</h2>
+              </div>
+              <div class="map-controls">
+                <label class="select-wrap"><span>教材</span><select id="textbookSelect" aria-label="选择教材版本"></select></label>
+                <div class="semester-switch" id="semesterSwitch" role="tablist" aria-label="选择学期">
+                  <button data-semester="1" class="active">上册</button><button data-semester="2">下册</button>
+                </div>
+              </div>
+            </div>
+            <div class="map-banner">
+              <div class="map-banner-icon" id="mapBannerIcon">🚀</div>
+              <div class="map-banner-copy"><b id="semesterSummary">本学期 8 个知识站点</b><small id="semesterSubSummary">按顺序闯关，也可以自由选择任意章节</small><div class="catalog-badges" id="catalogBadges" hidden><span>✓ 2025新教材目录已核对</span><span>单元 → 课时 → 单元BOSS</span></div></div>
+              <div class="semester-progress"><div class="mini-progress"><i id="semesterProgressBar"></i></div><span id="semesterProgressText">0 / 8</span></div>
+              <button class="free-mode-btn" id="freeModeBtn" hidden title="开启后可以直接进入任意关卡">自由模式：关</button>
+            </div>
+            <div class="chapter-map" id="chapterMap"></div>
+            <div class="map-footer-note"><span>💡</span>每道题都有即时讲解；答错会进入错题本，弄懂后可以重新挑战。</div>
+          </section>
+
+          <aside class="dashboard">
+            <section class="daily-card">
+              <div class="daily-top"><span class="daily-icon">☀️</span><div><span class="eyebrow">TODAY'S QUEST</span><h2>今日能量任务</h2></div><span class="daily-date" id="todayLabel"></span></div>
+              <div class="goal-list" id="dailyGoals"></div>
+              <button class="primary-btn full-btn" id="dailyChallengeBtn"><span>开始今日挑战</span><b>→</b></button>
+            </section>
+
+            <section class="report-card">
+              <div class="card-title-row"><div><span class="eyebrow">MY GROWTH</span><h2>我的成长报告</h2></div><span class="level-badge" id="levelBadge">Lv.1</span></div>
+              <div class="report-grid">
+                <div><span>已闯章节</span><b id="reportChapters">0</b><small>章</small></div>
+                <div><span>答对题目</span><b id="reportCorrect">0</b><small>题</small></div>
+                <div><span>正确率</span><b id="reportAccuracy">0%</b><small>累计</small></div>
+              </div>
+              <div class="growth-bar-wrap"><div class="growth-label"><span>成长能量</span><b id="growthText">0 / 100</b></div><div class="growth-bar"><i id="growthBar"></i></div></div>
+            </section>
+
+            <section class="mistake-mini-card">
+              <div class="mistake-mini-icon">📕</div>
+              <div><b>错题收藏夹</b><small id="mistakeMiniText">还没有错题，继续保持！</small></div>
+              <button id="openMistakesBtn2">去看看</button>
+            </section>
+          </aside>
+        </div>
+      </main>
+      <footer class="site-footer"><span>数星球 · 让每一次练习都像一次小小探险</span><span>本地保存学习记录 · 无需登录 · 无广告</span></footer>
+    </section>
+
+    <!-- 答题闯关页 -->
+    <section class="game-view" id="gameView" hidden>
+      <header class="game-header">
+        <button class="back-btn" id="backToMapBtn"><span>←</span><b>返回地图</b></button>
+        <div class="game-title"><span id="gameChapterIcon">🚀</span><div><small id="gameChapterMeta">一年级 · 人教版</small><h1 id="gameChapterTitle">章节闯关</h1></div></div>
+        <div class="game-header-actions">
+          <button class="round-tool-btn" id="readQuestionBtn" title="朗读题目" aria-label="朗读题目">🔊</button>
+          <button class="round-tool-btn" id="gameSoundBtn" title="音效开关" aria-label="音效开关">🎵</button>
+          <div class="heart-counter" id="heartCounter" aria-label="剩余能量"><span>❤️</span><b id="heartCount">3</b><small>/ 3</small></div>
+        </div>
+      </header>
+
+      <div class="quest-strip-wrap">
+        <div class="quest-strip-info"><b id="questionCounter">第 1 / 8 题</b><span id="questStageLabel">穿过星光小径</span></div>
+        <div class="quest-strip">
+          <div class="quest-line"><i id="questLineFill"></i></div>
+          <div class="quest-nodes" id="questNodes"></div>
+          <div class="boss-node" id="bossNode" title="终点宝箱">🎁</div>
+        </div>
+      </div>
+
+      <main class="quiz-layout">
+        <section class="quiz-card" id="quizCard">
+          <div class="question-topline"><span class="question-type-badge" id="questionBadge">基础热身</span><span class="combo-badge" id="comboBadge">🔥 连击 × 0</span><button class="speak-btn" id="speakBtn">🔊 读题</button></div>
+          <div class="boss-battle" id="bossBattle" hidden>
+            <div class="boss-portrait" id="bossPortrait">👾</div>
+            <div class="boss-info"><div><b id="bossName">单元守关怪</b><span id="bossHpText">6 / 6</span></div><div class="boss-hp-track"><i id="bossHpFill"></i></div><small>答对一题攻击一次；连续答对 3 题触发“双倍能量暴击”！</small></div>
+          </div>
+          <div class="question-visual" id="questionVisual" hidden></div>
+          <h2 class="question-prompt" id="questionPrompt">题目加载中…</h2>
+          <div class="answer-area" id="answerArea"></div>
+          <div class="feedback-panel" id="feedbackPanel" hidden>
+            <div class="feedback-icon" id="feedbackIcon">✓</div>
+            <div class="feedback-copy"><b id="feedbackTitle">答对啦！</b><p id="feedbackExplanation"></p></div>
+            <button class="primary-btn next-btn" id="nextQuestionBtn"><span>继续前进</span><b>→</b></button>
+          </div>
+        </section>
+
+        <aside class="quiz-side">
+          <section class="coach-card">
+            <div class="coach-fox" id="coachFox">🦊</div>
+            <div class="coach-bubble"><b id="coachName">小星老师</b><p id="coachText">先读懂题目，再选答案。不会时可以请我读题哦！</p></div>
+          </section>
+          <section class="session-card">
+            <span class="eyebrow">THIS ROUND</span><h3>本次探险</h3>
+            <div class="session-stats"><div><span>答对</span><b id="sessionCorrect">0</b></div><div><span>连击</span><b id="sessionCombo">0</b></div><div><span>已得能量</span><b id="sessionEnergy">0</b></div></div>
+            <div class="energy-meter"><span>能量收集</span><div><i id="energyMeterFill"></i></div></div>
+          </section>
+          <section class="tip-card"><span>🧠</span><div><b>慢一点也没关系</b><p>答错不会结束游戏。看懂解析、弄明白思路，比速度更重要。</p></div></section>
+        </aside>
+      </main>
+
+      <div class="result-overlay" id="resultOverlay" hidden>
+        <div class="result-card" id="resultCard">
+          <div class="confetti-layer" id="confettiLayer" aria-hidden="true"></div>
+          <span class="result-kicker" id="resultKicker">MISSION COMPLETE</span>
+          <div class="result-stars" id="resultStars"><span>★</span><span>★</span><span>★</span></div>
+          <h2 id="resultTitle">闯关成功！</h2>
+          <p id="resultSubtitle">你认真完成了本次数学探险</p>
+          <div class="result-score-grid">
+            <div><span>答对题目</span><b id="resultCorrect">0 / 8</b></div>
+            <div><span>正确率</span><b id="resultAccuracy">0%</b></div>
+            <div><span>获得能量</span><b id="resultEnergy">+0</b></div>
+            <div><span>最高连击</span><b id="resultCombo">0</b></div>
+          </div>
+          <div class="result-message" id="resultMessage"><span>🦊</span><p>小星老师给你点赞！</p></div>
+          <div class="result-actions">
+            <button class="secondary-btn" id="resultMapBtn">返回地图</button>
+            <button class="secondary-btn" id="resultReviewBtn">查看本次解析</button>
+            <button class="primary-btn" id="resultAgainBtn">再闯一次 →</button>
+          </div>
+          <div class="result-review" id="resultReview" hidden></div>
+        </div>
+      </div>
+      <div class="floating-fx" id="floatingFx" aria-hidden="true"></div>
+    </section>
+  </div>
+
+  <!-- 错题本 -->
+  <div class="modal-layer" id="mistakesModal" role="dialog" aria-modal="true" aria-labelledby="mistakeModalTitle">
+    <div class="modal-card mistakes-card">
+      <button class="modal-close" data-close="mistakesModal" aria-label="关闭">×</button>
+      <div class="modal-heading"><span class="modal-icon pink">📕</span><div><span class="eyebrow">MISTAKE BOOK</span><h2 id="mistakeModalTitle">我的错题本</h2><p>把错题弄懂，它就会变成你的新本领。</p></div></div>
+      <div class="mistake-toolbar"><span id="mistakeSummary">暂无错题</span><button class="secondary-btn small-btn" id="retryMistakesBtn">重新挑战错题</button></div>
+      <div class="mistake-list" id="mistakeList"></div>
+    </div>
+  </div>
+
+  <!-- 帮助 / 家长说明 -->
+  <div class="modal-layer" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+    <div class="modal-card help-card">
+      <button class="modal-close" data-close="helpModal" aria-label="关闭">×</button>
+      <div class="modal-heading"><span class="modal-icon blue">🧭</span><div><span class="eyebrow">HOW TO PLAY</span><h2 id="helpTitle">怎么玩数星球？</h2><p>给孩子看的玩法，也给家长看的设计说明。</p></div></div>
+      <div class="help-steps">
+        <article><span>1</span><div><b>选择年级与教材目录</b><p>人教版二年级上册已按 2025 新教材改为 7 个单元关卡，包含校园小导游、身体上的尺子等综合实践。默认按顺序解锁，也可以开启自由模式。</p></div></article>
+        <article><span>2</span><div><b>动手闯关，再挑战 BOSS</b><p>除选择题和数字键盘外，还有分类分拣、乘法阵列、平均分盘子和方向迷宫。完成课时后挑战单元 BOSS，答对一题攻击一次。</p></div></article>
+        <article><span>3</span><div><b>用星星记录掌握程度</b><p>正确率达到 60% 获得 1 星，80% 获得 2 星，90% 获得 3 星。重复闯关不会刷掉更高成绩。</p></div></article>
+        <article><span>4</span><div><b>错题复习与今日挑战</b><p>答错的题自动进入错题本，可以重新挑战。今日挑战会混合当前年级的多个知识点，帮助孩子保持手感。</p></div></article>
+      </div>
+      <div class="parent-note"><b>给家长的小提示</b><p>学习记录只保存在当前浏览器中，不上传任何数据。建议一次完成 1～2 个章节，约 10～15 分钟；孩子答错时，可以请他说一说解析里的每一步。</p></div>
+      <button class="primary-btn full-btn" data-close="helpModal">知道啦，去闯关</button>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack" aria-live="polite"></div>
+
+  <script src="js/curriculum.js"></script>
+  <script src="js/generators.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "数学保卫战 · 答题种植物守住智慧花园",
+  "short_name": "数学保卫战",
+  "description": "人教版小学数学塔防学习游戏：答对数学题发射智慧炮弹，种植物抵御错题怪。",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#edf9ff",
+  "theme_color": "#49a6df",
+  "icons": [
+    { "src": "assets/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

@@ -1,0 +1,887 @@
+(function () {
+  'use strict';
+
+  var curriculum = window.MathCurriculum;
+  var generators = window.MathGenerators;
+  var $ = function (selector, root) { return (root || document).querySelector(selector); };
+  var $$ = function (selector, root) { return Array.prototype.slice.call((root || document).querySelectorAll(selector)); };
+  var STORAGE_KEY = 'math-defense-v1';
+  var UNITS = curriculum.getUnits(2, 1, 'pep');
+  var UNIT_LABELS = {
+    g2a_u1: '第一单元', g2a_u2: '第二单元', g2a_u3: '第三单元',
+    g2a_p1: '综合实践', g2a_u4: '第四单元', g2a_p2: '综合实践', g2a_u5: '第五单元',
+  };
+  var CHOICE_KEYS = ['A', 'B', 'C', 'D'];
+  var ROWS = 5;
+  var COLS = 9;
+  var LAWN = { x: 48, y: 78, w: 882, h: 450, cw: 98, ch: 90 };
+  var canvas = $('#battleCanvas');
+  var ctx = canvas.getContext('2d');
+
+  var PLANTS = {
+    sunflower: { name: '阳光花', emoji: '🌻', cost: 50, hp: 190, cooldown: 4, first: 4.2, interval: 6.2, action: 'sun', color: '#f5b43a', desc: '每 6 秒生产阳光' },
+    pea: { name: '算术射手', emoji: '🫛', cost: 100, hp: 210, cooldown: 4.5, first: 0.5, interval: 1.45, damage: 22, action: 'shoot', color: '#50b97a', desc: '自动攻击同一行' },
+    wall: { name: '坚果卫士', emoji: '🥜', cost: 50, hp: 780, cooldown: 9, first: 0, interval: 0, action: 'block', color: '#b67c4d', desc: '高耐久，阻挡怪物' },
+    star: { name: '星星法师', emoji: '🌟', cost: 175, hp: 180, cooldown: 11, first: 1, interval: 2.55, damage: 38, splash: 16, action: 'shoot', color: '#826ee0', desc: '高伤害并溅射邻近行' },
+  };
+  var SEED_ORDER = ['sunflower', 'pea', 'wall', 'star'];
+  var ENEMIES = {
+    basic: { name: '错题怪', hp: 108, speed: 18, damage: 29, size: 0.88, symbol: '?', body: '#6d61bd', head: '#8cc773' },
+    runner: { name: '粗心怪', hp: 82, speed: 29, damage: 23, size: 0.82, symbol: '!', body: '#e18446', head: '#e7b85e' },
+    armored: { name: '计算装甲怪', hp: 270, speed: 13.5, damage: 37, size: 1.02, symbol: '×', body: '#53628c', head: '#86ae78' },
+    boss: { name: '计算魔王', hp: 1450, speed: 6.8, damage: 75, size: 1.55, symbol: '÷', body: '#8c3d66', head: '#77a86b' },
+  };
+
+  function defaultStore() {
+    return { sound: true, selectedUnit: 'g2a_u1', selectedStage: 'g2a_u1_s1', records: {} };
+  }
+  function loadStore() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return defaultStore();
+      var parsed = JSON.parse(raw);
+      return { sound: parsed.sound !== false, selectedUnit: parsed.selectedUnit || 'g2a_u1', selectedStage: parsed.selectedStage || 'g2a_u1_s1', records: parsed.records || {} };
+    } catch (e) { return defaultStore(); }
+  }
+  var store = loadStore();
+  var soundOn = store.sound !== false;
+  var audioCtx = null;
+  var selectedUnitId = UNITS.some(function (u) { return u.id === store.selectedUnit; }) ? store.selectedUnit : UNITS[0].id;
+  var allStages = UNITS.flatMap(function (u) { return u.stages; });
+  var selectedStageId = allStages.some(function (s) { return s.id === store.selectedStage; }) ? store.selectedStage : UNITS[0].stages[0].id;
+  var game = null;
+  var currentQuestion = null;
+  var questionLocked = false;
+  var questionTimer = null;
+  var questionSerial = 0;
+  var rafLast = performance.now();
+  var hudAccumulator = 0;
+  var entityId = 0;
+  var tipTimer = null;
+
+  function saveStore() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(store)); } catch (e) { /* ignore */ }
+  }
+  function fmtNum(value) {
+    var n = Number(value);
+    if (!Number.isFinite(n)) return String(value);
+    if (Number.isInteger(n)) return String(n);
+    return String(Number(n.toFixed(4)));
+  }
+  function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+  function rand(lo, hi) { return lo + Math.random() * (hi - lo); }
+  function randInt(lo, hi) { return Math.floor(rand(lo, hi + 1)); }
+  function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function cellX(col) { return LAWN.x + col * LAWN.cw + LAWN.cw / 2; }
+  function cellY(row) { return LAWN.y + row * LAWN.ch + LAWN.ch / 2; }
+
+  function toast(message, type) {
+    var el = document.createElement('div');
+    el.className = 'toast ' + (type || '');
+    el.textContent = message;
+    $('#toastStack').appendChild(el);
+    setTimeout(function () { el.classList.add('out'); }, 2300);
+    setTimeout(function () { el.remove(); }, 2650);
+  }
+  function initAudio() {
+    if (!soundOn) return null;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    } catch (e) { return null; }
+  }
+  function tone(freq, duration, type, volume, delay) {
+    if (!soundOn) return;
+    var audio = initAudio(); if (!audio) return;
+    var osc = audio.createOscillator(), gain = audio.createGain(), start = audio.currentTime + (delay || 0);
+    osc.type = type || 'sine'; osc.frequency.setValueAtTime(freq, start);
+    gain.gain.setValueAtTime(0.0001, start); gain.gain.exponentialRampToValueAtTime(volume || 0.03, start + 0.01); gain.gain.exponentialRampToValueAtTime(0.0001, start + (duration || 0.1));
+    osc.connect(gain); gain.connect(audio.destination); osc.start(start); osc.stop(start + (duration || 0.1) + 0.03);
+  }
+  function sfxCorrect() { tone(523, 0.1, 'sine', 0.04); tone(659, 0.1, 'sine', 0.04, 0.08); tone(880, 0.17, 'sine', 0.04, 0.16); }
+  function sfxWrong() { tone(210, 0.13, 'triangle', 0.035); tone(160, 0.17, 'triangle', 0.03, 0.11); }
+  function sfxPlant() { tone(280, 0.08, 'sine', 0.035); tone(420, 0.08, 'sine', 0.03, 0.07); }
+  function sfxCollect() { tone(720, 0.08, 'sine', 0.035); tone(960, 0.11, 'sine', 0.03, 0.06); }
+  function sfxShoot() { tone(610, 0.06, 'square', 0.014); }
+  function sfxAlert() { tone(310, 0.14, 'sawtooth', 0.025); tone(240, 0.18, 'sawtooth', 0.023, 0.13); }
+
+  // ===== Lobby =====
+  function renderLobby() {
+    var html = '';
+    var best = 0, clears = 0;
+    Object.keys(store.records).forEach(function (id) {
+      var r = store.records[id]; best = Math.max(best, r.bestScore || 0); clears += r.clears || 0;
+    });
+    $('#lobbyBestScore').textContent = best;
+    $('#lobbyClears').textContent = clears;
+    UNITS.forEach(function (unit, index) {
+      var record = unit.stages.reduce(function (sum, stage) {
+        var r = store.records[stage.id] || {};
+        sum.score = Math.max(sum.score, r.bestScore || 0); sum.stars += r.bestStars || 0; return sum;
+      }, { score: 0, stars: 0 });
+      html += '<button class="unit-battle-card ' + (unit.id === selectedUnitId ? 'selected' : '') + '" data-unit="' + unit.id + '" style="--c:' + unit.color + '">' +
+        '<span class="u-icon">' + unit.icon + '</span>' +
+        '<small>' + (UNIT_LABELS[unit.id] || '知识单元') + '</small>' +
+        '<h3>' + unit.title + '</h3><p>' + unit.description + '</p>' +
+        '<div class="unit-card-foot"><span>' + unit.stages.length + ' 个关卡 · 5 波战斗</span><b>' + (record.score ? '最高 ' + record.score + ' 分' : '尚未出战') + '</b></div></button>';
+    });
+    $('#unitGrid').innerHTML = html;
+    updateLaunchPanel();
+  }
+  function updateLaunchPanel() {
+    var unit = UNITS.find(function (u) { return u.id === selectedUnitId; }) || UNITS[0];
+    if (!unit.stages.some(function (s) { return s.id === selectedStageId; })) selectedStageId = unit.stages[0].id;
+    $('#launchArt').textContent = unit.icon;
+    $('#launchUnitLabel').textContent = UNIT_LABELS[unit.id] || '知识单元';
+    $('#launchUnitTitle').textContent = unit.title;
+    $('#launchUnitDesc').textContent = unit.description;
+    $('#stageSelect').innerHTML = unit.stages.map(function (stage) {
+      return '<option value="' + stage.id + '"' + (stage.id === selectedStageId ? ' selected' : '') + '>' + (stage.stageType === 'boss' ? '👾 ' : '') + stage.title + '</option>';
+    }).join('');
+    store.selectedUnit = selectedUnitId; store.selectedStage = selectedStageId; saveStore();
+  }
+  function openHow() { $('#howModal').classList.add('visible'); }
+  function closeHow() { $('#howModal').classList.remove('visible'); }
+
+  $('#unitGrid').addEventListener('click', function (event) {
+    var card = event.target.closest('[data-unit]'); if (!card) return;
+    selectedUnitId = card.dataset.unit;
+    var unit = UNITS.find(function (u) { return u.id === selectedUnitId; });
+    selectedStageId = unit.stages[0].id;
+    renderLobby(); tone(460, 0.07, 'sine', 0.025);
+  });
+  $('#stageSelect').addEventListener('change', function (event) { selectedStageId = event.target.value; updateLaunchPanel(); });
+  $('#quickStartBtn').addEventListener('click', function () { launchSelectedBattle(); });
+  $('#launchBtn').addEventListener('click', function () { launchSelectedBattle(); });
+  $('#scrollUnitsBtn').addEventListener('click', function () { $('#unitSection').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  $('#howBtn').addEventListener('click', openHow); $('#howCloseBtn').addEventListener('click', closeHow); $('#howOkBtn').addEventListener('click', closeHow);
+  $('#howModal').addEventListener('mousedown', function (event) { if (event.target === $('#howModal')) closeHow(); });
+  $('#lobbyHome').addEventListener('click', function (event) { event.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+
+  // ===== Seed bank =====
+  function buildSeedBank() {
+    $('#seedBank').innerHTML = SEED_ORDER.map(function (id) {
+      var p = PLANTS[id];
+      return '<button class="seed-card" data-seed="' + id + '" style="--seed:' + p.color + '">' +
+        '<span class="seed-emoji">' + p.emoji + '</span><b>' + p.name + '</b><span class="seed-cost">' + p.cost + '</span><small>' + p.desc + '</small><i class="seed-cd"></i></button>';
+    }).join('');
+    $('#seedBank').addEventListener('click', function (event) {
+      var card = event.target.closest('[data-seed]'); if (!card || !game || !game.active) return;
+      if (card.disabled) return;
+      game.selectedSeed = card.dataset.seed; game.shovel = false; tone(430, 0.06, 'sine', 0.025); updateSeedBank();
+    });
+    $('#shovelBtn').addEventListener('click', function () {
+      if (!game || !game.active) return;
+      game.shovel = !game.shovel; if (game.shovel) game.selectedSeed = null; tone(300, 0.06, 'sine', 0.025); updateSeedBank();
+    });
+  }
+  function updateSeedBank() {
+    if (!game) return;
+    $$('.seed-card', $('#seedBank')).forEach(function (card) {
+      var id = card.dataset.seed, def = PLANTS[id], cd = game.cooldowns[id] || 0;
+      var unavailable = cd > 0 || game.sun < def.cost || !game.active || game.over;
+      card.disabled = unavailable;
+      card.classList.toggle('selected', game.selectedSeed === id && !game.shovel);
+      $('.seed-cd', card).style.setProperty('--cd', Math.max(0, Math.min(100, cd / def.cooldown * 100)) + '%');
+    });
+    $('#shovelBtn').classList.toggle('selected', Boolean(game.shovel));
+  }
+  buildSeedBank();
+
+  // ===== Math questions =====
+  function gameChapterFor(stage) {
+    var chapter = Object.assign({}, stage, { cfg: Object.assign({}, stage.cfg || {}) });
+    if (chapter.gen === 'classify' && chapter.cfg.interactive) { delete chapter.cfg.interactive; chapter.cfg.mode = 'own'; }
+    if (chapter.gen === 'multiply' && chapter.cfg.interactive) { delete chapter.cfg.interactive; chapter.cfg.concept = true; }
+    if (chapter.gen === 'divide' && chapter.cfg.interactive) { delete chapter.cfg.interactive; chapter.cfg.min = 2; chapter.cfg.max = 6; chapter.cfg.word = true; }
+    if (chapter.gen === 'direction' && chapter.cfg.interactive) { delete chapter.cfg.interactive; chapter.cfg.mode = 'basic'; }
+    return chapter;
+  }
+  function makeOptions(question) {
+    if (question.kind === 'choice' && Array.isArray(question.options)) return question.options.slice();
+    var answer = String(question.answer);
+    var options = [answer];
+    var numeric = Number(answer);
+    if (Number.isFinite(numeric)) {
+      var step = Number.isInteger(numeric) ? 1 : 0.1;
+      var offsets = [1, -1, 2, -2, 3, 5, 10, -10];
+      for (var i = 0; i < offsets.length && options.length < 4; i++) {
+        var v = numeric + offsets[i] * step;
+        if (v < 0 && numeric >= 0) continue;
+        var s = fmtNum(Number(v.toFixed(4)));
+        if (options.indexOf(s) === -1) options.push(s);
+      }
+    }
+    var generic = ['以上都不对', '无法确定', '都有可能'];
+    for (var j = 0; j < generic.length && options.length < 4; j++) if (options.indexOf(generic[j]) === -1) options.push(generic[j]);
+    return shuffle(options);
+  }
+  function generateGameQuestion(stage) {
+    var baseChapter = gameChapterFor(stage);
+    var q = null;
+    for (var i = 0; i < 30; i++) {
+      try { q = generators.generateQuestions(baseChapter, 1)[0]; } catch (e) { q = null; }
+      if (q && q.kind !== 'interactive') break;
+    }
+    if (!q || q.kind === 'interactive') {
+      var fallback = { id: 'fallback-math', gen: 'multiply', cfg: { min: 2, max: 6, word: true }, skills: ['表内乘法'] };
+      q = generators.generateQuestions(fallback, 1)[0];
+    }
+    return q;
+  }
+  function newMathQuestion() {
+    if (!game || !game.active || game.over) return;
+    clearTimeout(questionTimer);
+    questionLocked = false;
+    var q = generateGameQuestion(game.stage);
+    var options = makeOptions(q);
+    currentQuestion = { question: q, options: options, correctIndex: options.indexOf(String(q.answer)), number: ++questionSerial };
+    $('#gameQuestionText').textContent = q.prompt;
+    $('#questionSkill').textContent = game.stage.skills[0] || game.stage.title;
+    $('#questionNumber').textContent = '第 ' + currentQuestion.number + ' 题';
+    $('#gameFeedback').hidden = true;
+    $('#gameOptions').innerHTML = options.map(function (opt, idx) {
+      return '<button class="game-option" data-option="' + idx + '"><i>' + CHOICE_KEYS[idx] + '</i><span>' + opt + '</span></button>';
+    }).join('');
+  }
+  $('#gameOptions').addEventListener('click', function (event) {
+    var btn = event.target.closest('[data-option]'); if (!btn) return;
+    answerMathQuestion(Number(btn.dataset.option));
+  });
+  function answerMathQuestion(index) {
+    if (!game || !game.active || game.over || game.paused || questionLocked || !currentQuestion) return;
+    questionLocked = true;
+    clearTimeout(questionTimer);
+    var correct = index === currentQuestion.correctIndex;
+    var buttons = $$('.game-option', $('#gameOptions'));
+    buttons.forEach(function (btn, i) {
+      btn.disabled = true;
+      if (i === currentQuestion.correctIndex) btn.classList.add('correct');
+      else if (i === index) btn.classList.add('wrong');
+      else btn.classList.add('dimmed');
+    });
+    game.stats.answered++;
+    var feedback = $('#gameFeedback');
+    feedback.hidden = false;
+    feedback.className = 'game-feedback ' + (correct ? 'correct' : 'wrong');
+    if (correct) {
+      game.stats.correct++; game.stats.streak++; game.stats.maxStreak = Math.max(game.stats.maxStreak, game.stats.streak);
+      game.score += 100; game.sun += 15; game.wisdom = Math.min(100, game.wisdom + 20);
+      var damage = 38 + (game.stats.streak >= 3 ? 12 : 0);
+      var hit = fireSuperShot(damage);
+      $('#gameFeedbackTitle').textContent = hit ? '答对了！智慧炮弹命中 -' + damage : '答对了！智慧能量 +20';
+      $('#gameFeedbackText').textContent = currentQuestion.question.explanation;
+      addFloat(480, 75, '+15 ☀  智慧 +20', '#ffe06b', 26);
+      if (game.wisdom >= 100) releaseWisdomStorm();
+      sfxCorrect();
+      questionTimer = setTimeout(function () { if (game && game.active && !game.over) newMathQuestion(); }, 950);
+    } else {
+      game.stats.streak = 0;
+      $('#gameFeedbackTitle').textContent = '正确答案是：' + currentQuestion.question.answer;
+      $('#gameFeedbackText').textContent = currentQuestion.question.explanation;
+      sfxWrong();
+      questionTimer = setTimeout(function () { if (game && game.active && !game.over) newMathQuestion(); }, 2500);
+    }
+    updateHUD();
+  }
+  function fireSuperShot(damage) {
+    var targets = game.enemies.filter(function (e) { return !e.dead && e.x > 20; }).sort(function (a, b) { return a.x - b.x; });
+    if (!targets.length) return false;
+    var target = targets[0];
+    game.beams.push({ x: target.x, y: target.y, row: target.row, life: 0.34, maxLife: 0.34, damage: damage });
+    damageEnemy(target, damage, 'math');
+    game.shake = Math.max(game.shake, 0.12);
+    return true;
+  }
+  function releaseWisdomStorm() {
+    game.wisdom = 0; game.score += 180; game.storm = 1.15; game.shake = Math.max(game.shake, 0.35);
+    var storm = $('#stormText'); storm.classList.remove('show'); void storm.offsetWidth; storm.classList.add('show');
+    var targets = game.enemies.filter(function (e) { return !e.dead; });
+    targets.forEach(function (enemy, i) {
+      setTimeout(function () { if (game && game.active && !enemy.dead) damageEnemy(enemy, 92, 'storm'); }, i * 35);
+    });
+    addFloat(480, 130, '全屏智慧风暴 -92', '#fff2a6', 34);
+    tone(392, 0.16, 'sine', 0.05); tone(523, 0.16, 'sine', 0.05, 0.1); tone(784, 0.28, 'sine', 0.055, 0.2);
+  }
+
+  // ===== Battle state and waves =====
+  function getPack() {
+    var hard = $('#difficultySelect').value === 'hard';
+    var hpMul = hard ? 1.2 : 1;
+    var speedMul = hard ? 1.1 : 1;
+    var timeMul = hard ? 0.84 : 1;
+    var raw = [
+      [['basic', 2, 0], ['basic', 1, 5], ['basic', 3, 9], ['basic', 0, 13]],
+      [['basic', 0, 0], ['basic', 2, 3], ['basic', 4, 6], ['basic', 1, 8], ['basic', 3, 11], ['basic', 2, 14], ['runner', 1, 16], ['runner', 3, 18]],
+      [['basic', 1, 0], ['armored', 2, 2], ['basic', 3, 4], ['basic', 0, 6], ['runner', 4, 8], ['basic', 2, 10], ['armored', 1, 12], ['basic', 4, 14], ['basic', 2, 16], ['runner', 3, 18]],
+      [['basic', 0, 0], ['basic', 2, 2.5], ['runner', 4, 4.5], ['armored', 1, 6], ['basic', 3, 8], ['basic', 2, 10], ['runner', 0, 12], ['armored', 4, 14], ['basic', 1, 16], ['basic', 3, 18], ['runner', 2, 20], ['armored', 2, 22]],
+      [['basic', 1, 0], ['basic', 3, 2], ['runner', 0, 4], ['armored', 4, 6], ['basic', 2, 8], ['runner', 1, 10], ['basic', 4, 12], ['armored', 2, 14], ['basic', 0, 16], ['runner', 3, 18], ['boss', 2, 20], ['basic', 1, 22], ['basic', 3, 24], ['armored', 2, 26]],
+    ];
+    return raw.map(function (wave) {
+      return wave.map(function (item) { return { type: item[0], row: item[1], t: item[2] * timeMul }; });
+    }).map(function (wave, idx) {
+      if (hard && (idx === 1 || idx === 3)) wave = wave.concat([{ type: 'runner', row: idx === 1 ? 2 : 4, t: (idx === 1 ? 18 : 23) * timeMul }]);
+      return wave;
+    });
+  }
+  function launchSelectedBattle() {
+    var unit = UNITS.find(function (u) { return u.id === selectedUnitId; });
+    var stage = unit.stages.find(function (s) { return s.id === selectedStageId; });
+    if (stage) startBattle(unit, stage);
+  }
+  function startBattle(unit, stage) {
+    clearTimeout(questionTimer);
+    initAudio();
+    var hard = $('#difficultySelect').value === 'hard';
+    game = {
+      active: true, over: false, paused: false, time: 0, unit: unit, stage: stage, difficulty: hard ? 'hard' : 'normal',
+      waves: getPack(), waveIndex: 0, waveClock: 0, queue: [], waitingNext: false, intermission: 0, nextWave: 0,
+      sun: 200, score: 0, houseHp: 5, maxHouse: 5, wisdom: 0,
+      stats: { answered: 0, correct: 0, streak: 0, maxStreak: 0 },
+      kills: 0, plants: [], enemies: [], projectiles: [], suns: [], particles: [], beams: [],
+      cooldowns: { sunflower: 0, pea: 0, wall: 0, star: 0 }, selectedSeed: 'sunflower', shovel: false,
+      skySunTimer: 3.5, shake: 0, storm: 0, flash: 0, hpMul: hard ? 1.2 : 1, speedMul: hard ? 1.1 : 1,
+    };
+    questionSerial = 0; currentQuestion = null; questionLocked = false;
+    $('#lobbyView').hidden = true; $('#battleView').hidden = false; $('#battleResult').hidden = true;
+    $('#battleUnitIcon').textContent = unit.icon;
+    $('#battleUnitLabel').textContent = (UNIT_LABELS[unit.id] || '知识单元') + ' · ' + unit.title + (hard ? ' · 挑战模式' : '');
+    $('#battleStageTitle').textContent = stage.title;
+    $('#battleSoundBtn').classList.toggle('muted', !soundOn);
+    $$('.result-stars span').forEach(function (s) { s.classList.remove('on'); });
+    $('#pauseOverlay').hidden = true; $('#pauseBtn').textContent = 'Ⅱ';
+    $('#canvasTip').style.opacity = '1'; $('#canvasTip').textContent = '先选下方的植物卡片，再点击草坪格子种植';
+    clearTimeout(tipTimer); tipTimer = setTimeout(function () { $('#canvasTip').style.opacity = '0'; }, 6500);
+    startWave(0);
+    updateHUD(); updateSeedBank(); newMathQuestion();
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+  function startWave(index) {
+    if (!game) return;
+    game.waveIndex = index; game.waveClock = 0; game.queue = game.waves[index].slice(); game.waitingNext = false; game.intermission = 0;
+    showWaveBanner('第 ' + (index + 1) + ' 波来袭', index === 4 ? '计算魔王正在靠近！' : '错题怪正在靠近花园');
+    sfxAlert();
+  }
+  function showWaveBanner(title, sub) {
+    $('#waveBannerTitle').textContent = title; $('#waveBannerSub').textContent = sub;
+    var banner = $('#waveBanner'); banner.classList.remove('show'); void banner.offsetWidth; banner.classList.add('show');
+  }
+  function spawnEnemy(type, row) {
+    var def = ENEMIES[type];
+    var e = {
+      id: ++entityId, type: type, row: row, x: 995 + rand(-12, 28), y: cellY(row) + 2,
+      hp: def.hp * game.hpMul, maxHp: def.hp * game.hpMul, speed: def.speed * game.speedMul,
+      damage: def.damage, size: def.size, dead: false, hitFlash: 0, eating: false, bob: Math.random() * 6,
+    };
+    game.enemies.push(e);
+    if (type === 'boss') showWaveBanner('计算魔王登场！', '答对更多题目，集中火力击败它');
+  }
+  function spawnSkySun() {
+    var x = rand(LAWN.x + 55, LAWN.x + LAWN.w - 45);
+    var target = rand(LAWN.y + 65, LAWN.y + LAWN.h - 45);
+    game.suns.push({ x: x, y: -25, startY: -25, targetY: target, value: 25, age: 0, floating: false, speed: rand(48, 64) });
+  }
+  function spawnPlantSun(plant) {
+    game.suns.push({ x: plant.x + rand(-12, 12), y: plant.y - 20, startY: plant.y - 20, targetY: plant.y + 18, value: 25, age: 0, floating: false, speed: 38 });
+  }
+  function collectSun(sun) {
+    game.sun += sun.value; game.score += 10; sun.collected = true;
+    addFloat(sun.x, sun.y - 12, '+' + sun.value + ' 阳光', '#ffe46f', 22);
+    burst(sun.x, sun.y, '#ffd64f', 8); sfxCollect(); updateHUD(); updateSeedBank();
+  }
+  function addFloat(x, y, text, color, size) {
+    if (!game) return;
+    game.particles.push({ kind: 'text', x: x, y: y, vx: rand(-8, 8), vy: -34, life: 1.15, maxLife: 1.15, text: text, color: color || '#fff', size: size || 20 });
+  }
+  function burst(x, y, color, count, speed) {
+    if (!game) return;
+    count = count || 10; speed = speed || 100;
+    for (var i = 0; i < count; i++) {
+      var a = rand(0, Math.PI * 2), s = rand(speed * 0.3, speed);
+      game.particles.push({ kind: 'dot', x: x, y: y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: rand(0.35, 0.75), maxLife: 0.75, color: color, size: rand(2, 5) });
+    }
+  }
+  function damageEnemy(enemy, amount, source) {
+    if (!enemy || enemy.dead) return;
+    enemy.hp -= amount; enemy.hitFlash = 0.18;
+    addFloat(enemy.x, enemy.y - 38 * enemy.size, '-' + Math.round(amount), source === 'plant' ? '#fff0a6' : '#fff', source === 'math' ? 24 : 17);
+    burst(enemy.x - 8, enemy.y - 8, source === 'star' ? '#a892ff' : '#ffe274', source === 'math' ? 10 : 4, 85);
+    if (enemy.hp <= 0) killEnemy(enemy);
+  }
+  function killEnemy(enemy) {
+    if (enemy.dead) return;
+    enemy.dead = true; game.kills++; game.score += enemy.type === 'boss' ? 500 : 55;
+    burst(enemy.x, enemy.y, enemy.type === 'boss' ? '#ffd15b' : '#9a8ee3', enemy.type === 'boss' ? 28 : 13, enemy.type === 'boss' ? 190 : 120);
+    if (enemy.type === 'boss') { addFloat(enemy.x - 30, enemy.y - 75, 'BOSS 击败 +500', '#ffe278', 29); tone(196, 0.22, 'sine', 0.05); tone(294, 0.22, 'sine', 0.05, 0.13); tone(392, 0.32, 'sine', 0.055, 0.26); }
+  }
+
+  // ===== Engine update =====
+  function updateGame(dt) {
+    if (!game || !game.active || game.paused || game.over) return;
+    game.time += dt;
+    $('#battleTimer').textContent = formatTime(game.time);
+    Object.keys(game.cooldowns).forEach(function (key) { game.cooldowns[key] = Math.max(0, game.cooldowns[key] - dt); });
+    game.skySunTimer -= dt;
+    if (game.skySunTimer <= 0) { spawnSkySun(); game.skySunTimer = rand(5.4, 7.6); }
+    if (game.storm > 0) game.storm = Math.max(0, game.storm - dt);
+    if (game.shake > 0) game.shake = Math.max(0, game.shake - dt);
+    if (game.flash > 0) game.flash = Math.max(0, game.flash - dt);
+
+    if (game.waitingNext) {
+      game.intermission -= dt;
+      if (game.intermission <= 0) startWave(game.nextWave);
+    } else {
+      game.waveClock += dt;
+      while (game.queue.length && game.queue[0].t <= game.waveClock) {
+        var item = game.queue.shift(); spawnEnemy(item.type, item.row);
+      }
+    }
+
+    updatePlants(dt);
+    updateEnemies(dt);
+    updateProjectiles(dt);
+    updateSuns(dt);
+    updateParticles(dt);
+    updateBeams(dt);
+
+    game.plants = game.plants.filter(function (p) { return p.hp > 0; });
+    game.enemies = game.enemies.filter(function (e) { return !e.dead; });
+    game.suns = game.suns.filter(function (s) { return !s.collected && s.age < 12; });
+    game.projectiles = game.projectiles.filter(function (p) { return !p.dead && p.x < 1040; });
+    game.particles = game.particles.filter(function (p) { return p.life > 0; });
+    game.beams = game.beams.filter(function (b) { return b.life > 0; });
+
+    if (game.houseHp <= 0 && !game.over) { endBattle(false); return; }
+    if (!game.waitingNext && game.queue.length === 0 && game.enemies.length === 0) {
+      if (game.waveIndex >= game.waves.length - 1) { endBattle(true); return; }
+      game.waitingNext = true; game.nextWave = game.waveIndex + 1; game.intermission = 3.4;
+      showWaveBanner('第 ' + (game.nextWave + 1) + ' 波即将来袭', '趁现在补充植物，准备迎战');
+    }
+    hudAccumulator += dt;
+    if (hudAccumulator >= 0.08) { hudAccumulator = 0; updateHUD(); updateSeedBank(); }
+  }
+  function updatePlants(dt) {
+    game.plants.forEach(function (plant) {
+      var def = PLANTS[plant.type];
+      if (plant.hitFlash > 0) plant.hitFlash = Math.max(0, plant.hitFlash - dt);
+      if (plant.eatFlash > 0) plant.eatFlash = Math.max(0, plant.eatFlash - dt);
+      if (def.action === 'sun') {
+        plant.actionTimer -= dt;
+        if (plant.actionTimer <= 0) { spawnPlantSun(plant); plant.actionTimer = def.interval; plant.pop = 0.35; }
+      } else if (def.action === 'shoot') {
+        plant.actionTimer -= dt;
+        if (plant.actionTimer <= 0) {
+          var hasTarget = game.enemies.some(function (e) { return !e.dead && e.row === plant.row && e.x > plant.x + 5 && e.x < 1020; });
+          if (hasTarget) {
+            game.projectiles.push({ x: plant.x + 35, y: plant.y - 11, row: plant.row, damage: def.damage, splash: def.splash || 0, speed: 340, kind: plant.type, dead: false });
+            plant.recoil = 0.2; plant.actionTimer = def.interval; sfxShoot();
+          } else plant.actionTimer = 0.12;
+        }
+      }
+      if (plant.recoil > 0) plant.recoil = Math.max(0, plant.recoil - dt);
+      if (plant.pop > 0) plant.pop = Math.max(0, plant.pop - dt);
+    });
+  }
+  function updateEnemies(dt) {
+    game.enemies.forEach(function (enemy) {
+      if (enemy.dead) return;
+      if (enemy.hitFlash > 0) enemy.hitFlash = Math.max(0, enemy.hitFlash - dt);
+      var blocker = null;
+      for (var i = 0; i < game.plants.length; i++) {
+        var p = game.plants[i];
+        if (p.row === enemy.row && enemy.x - 21 * enemy.size <= p.x + 31 && enemy.x > p.x - 10) {
+          if (!blocker || p.x > blocker.x) blocker = p;
+        }
+      }
+      if (blocker) {
+        enemy.eating = true; blocker.hp -= enemy.damage * dt; blocker.eatFlash = 0.12;
+        if (Math.floor(game.time * 2) % 2 === 0) burst(blocker.x + 16, blocker.y, '#d6eb8c', 1, 35);
+        if (blocker.hp <= 0) { burst(blocker.x, blocker.y, '#8bcc76', 10, 80); addFloat(blocker.x, blocker.y - 24, '植物被吃掉了', '#ffe0b8', 15); }
+      } else {
+        enemy.eating = false; enemy.x -= enemy.speed * dt;
+      }
+      if (enemy.x < 31) {
+        enemy.dead = true; game.houseHp = Math.max(0, game.houseHp - 1); game.shake = 0.45; game.flash = 0.5;
+        $('#damageFlash').classList.remove('show'); void $('#damageFlash').offsetWidth; $('#damageFlash').classList.add('show');
+        addFloat(42, cellY(enemy.row) - 20, '房子受损！', '#ffb4a8', 24);
+        sfxAlert();
+      }
+    });
+  }
+  function updateProjectiles(dt) {
+    game.projectiles.forEach(function (proj) {
+      if (proj.dead) return;
+      proj.x += proj.speed * dt;
+      var candidates = game.enemies.filter(function (e) {
+        return !e.dead && e.row === proj.row && e.x >= proj.x - 10 && e.x <= proj.x + 31;
+      }).sort(function (a, b) { return a.x - b.x; });
+      if (candidates.length) {
+        var hit = candidates[0]; proj.dead = true; damageEnemy(hit, proj.damage, proj.kind === 'star' ? 'star' : 'plant');
+        if (proj.splash) {
+          game.enemies.forEach(function (e) {
+            if (!e.dead && e !== hit && Math.abs(e.row - hit.row) === 1 && Math.abs(e.x - hit.x) < 115) damageEnemy(e, proj.splash, 'star');
+          });
+        }
+      }
+    });
+  }
+  function updateSuns(dt) {
+    game.suns.forEach(function (sun) {
+      if (!sun.floating) {
+        sun.y += sun.speed * dt;
+        if (sun.y >= sun.targetY) { sun.y = sun.targetY; sun.floating = true; }
+      } else sun.age += dt;
+    });
+  }
+  function updateParticles(dt) {
+    game.particles.forEach(function (p) {
+      p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.kind === 'dot') p.vy += 90 * dt;
+    });
+  }
+  function updateBeams(dt) { game.beams.forEach(function (b) { b.life -= dt; }); }
+  function formatTime(seconds) {
+    var s = Math.max(0, Math.floor(seconds));
+    return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  }
+  function updateHUD() {
+    if (!game) return;
+    $('#waveText').textContent = (game.waveIndex + 1) + ' / ' + game.waves.length;
+    $('#sunText').textContent = Math.floor(game.sun);
+    $('#scoreText').textContent = game.score;
+    var hearts = '';
+    for (var i = 0; i < game.maxHouse; i++) hearts += '<span class="' + (i < game.houseHp ? '' : 'lost') + '">❤</span>';
+    $('#houseHearts').innerHTML = hearts;
+    $('#wisdomText').textContent = Math.floor(game.wisdom) + ' / 100';
+    $('#wisdomFill').style.width = clamp(game.wisdom, 0, 100) + '%';
+    $('#streakPill').textContent = '🔥 连对 ' + game.stats.streak;
+    $('#streakPill').classList.toggle('hot', game.stats.streak >= 3);
+    $('#mathCorrect').textContent = game.stats.correct; $('#mathWrong').textContent = game.stats.answered - game.stats.correct;
+    $('#mathAccuracy').textContent = game.stats.answered ? Math.round(game.stats.correct / game.stats.answered * 100) + '%' : '--';
+    var power = 38 + (game.stats.streak >= 3 ? 12 : 0);
+    $('#powerTitle').textContent = game.stats.streak >= 3 ? '连对强化 · 伤害 ' + power : '智慧炮弹就绪';
+    $('#powerText').textContent = game.stats.streak >= 3 ? '已触发连对强化，继续答对保持高伤害！' : '答对后攻击最靠近房子的错题怪，基础伤害 38。';
+  }
+
+  // ===== Canvas rendering =====
+  function renderScene(now) {
+    if ($('#battleView').hidden) return;
+    ctx.clearRect(0, 0, 960, 560);
+    drawBackdrop(now);
+    if (!game) return;
+    var shakeX = 0, shakeY = 0;
+    if (game.shake > 0) { shakeX = rand(-5, 5) * game.shake * 2; shakeY = rand(-3, 3) * game.shake * 2; }
+    ctx.save(); ctx.translate(shakeX, shakeY);
+    drawHouse(now);
+    game.plants.slice().sort(function (a, b) { return a.row - b.row; }).forEach(function (p) { drawPlant(p, now); });
+    game.enemies.slice().sort(function (a, b) { return b.row - a.row; }).forEach(function (e) { drawEnemy(e, now); });
+    game.projectiles.forEach(function (p) { drawProjectile(p, now); });
+    game.suns.forEach(function (s) { drawSunDrop(s, now); });
+    drawBeams(now);
+    drawParticles();
+    if (game.storm > 0) drawStorm(now);
+    drawPlacementPreview();
+    ctx.restore();
+  }
+  function drawBackdrop(now) {
+    var sky = ctx.createLinearGradient(0, 0, 0, 78);
+    sky.addColorStop(0, '#8fdcf3'); sky.addColorStop(1, '#c9f0ef');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, 960, 78);
+    ctx.fillStyle = 'rgba(255,255,255,.55)';
+    drawCloud(118 + Math.sin(now / 9000) * 10, 28, 0.8); drawCloud(540 + Math.sin(now / 11000 + 2) * 12, 32, 0.65); drawCloud(810 + Math.sin(now / 10000 + 4) * 9, 22, 0.7);
+    for (var r = 0; r < ROWS; r++) {
+      for (var c = 0; c < COLS; c++) {
+        var light = (r + c) % 2 === 0;
+        ctx.fillStyle = light ? '#75cf77' : '#63c36e';
+        ctx.fillRect(LAWN.x + c * LAWN.cw, LAWN.y + r * LAWN.ch, LAWN.cw, LAWN.ch);
+        ctx.strokeStyle = 'rgba(255,255,255,.12)'; ctx.lineWidth = 1.5;
+        ctx.strokeRect(LAWN.x + c * LAWN.cw + 1, LAWN.y + r * LAWN.ch + 1, LAWN.cw - 2, LAWN.ch - 2);
+        if ((r * 7 + c * 11) % 4 === 0) drawGrassTuft(LAWN.x + c * LAWN.cw + 15, LAWN.y + r * LAWN.ch + LAWN.ch - 8);
+      }
+    }
+    ctx.fillStyle = '#3d9d5c'; ctx.fillRect(0, LAWN.y + LAWN.h, 960, 32);
+    ctx.fillStyle = '#2e8653';
+    for (var x = 0; x < 960; x += 16) {
+      ctx.beginPath(); ctx.moveTo(x, LAWN.y + LAWN.h + 4); ctx.lineTo(x + 6, LAWN.y + LAWN.h - 5); ctx.lineTo(x + 11, LAWN.y + LAWN.h + 4); ctx.fill();
+    }
+    ctx.fillStyle = '#2e8653'; ctx.fillRect(0, 0, 8, 560); ctx.fillRect(952, 0, 8, 560);
+    ctx.fillStyle = 'rgba(255,255,255,.24)'; ctx.font = '800 13px "PingFang SC", sans-serif'; ctx.textAlign = 'left'; ctx.fillText('智慧花园 · 草坪防线', 64, 48);
+  }
+  function drawCloud(x, y, scale) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(scale, scale);
+    ctx.beginPath(); ctx.arc(-26, 3, 20, Math.PI, 0); ctx.arc(0, -4, 28, Math.PI, 0); ctx.arc(30, 4, 19, Math.PI, 0); ctx.lineTo(45, 17); ctx.lineTo(-42, 17); ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+  function drawGrassTuft(x, y) {
+    ctx.strokeStyle = 'rgba(30,126,75,.42)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 4, y - 7); ctx.moveTo(x, y); ctx.lineTo(x + 1, y - 9); ctx.moveTo(x, y); ctx.lineTo(x + 6, y - 6); ctx.stroke();
+  }
+  function drawHouse(now) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(0,0,0,.13)'; ctx.beginPath(); ctx.ellipse(27, 522, 35, 11, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#f6e7c5'; ctx.fillRect(2, 112, 45, 405);
+    ctx.fillStyle = '#d66d55'; ctx.beginPath(); ctx.moveTo(-8, 110); ctx.lineTo(26, 58); ctx.lineTo(62, 110); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#b75243'; ctx.fillRect(0, 109, 50, 10);
+    for (var r = 0; r < ROWS; r++) {
+      var y = cellY(r);
+      ctx.fillStyle = '#9b593c'; ctx.fillRect(11, y - 24, 25, 48);
+      ctx.fillStyle = '#f6c85d'; ctx.beginPath(); ctx.arc(28, y, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = r % 2 ? '#86cce8' : '#ffe18b'; ctx.fillRect(11, y - 35, 25, 7);
+    }
+    var heartBeat = 1 + Math.sin(now / 320) * 0.05;
+    ctx.fillStyle = game && game.houseHp <= 2 ? '#ef6969' : '#ffbf45'; ctx.beginPath(); ctx.arc(26, 96, 14 * heartBeat, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = '900 16px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('♥', 26, 96);
+    ctx.restore();
+  }
+  function drawPlant(p, now) {
+    var x = p.x, y = p.y, def = PLANTS[p.type], bob = Math.sin(now / 500 + p.id) * 1.2;
+    ctx.save(); ctx.translate(x, y + bob);
+    ctx.fillStyle = 'rgba(20,78,54,.2)'; ctx.beginPath(); ctx.ellipse(0, 33, 30, 10, 0, 0, Math.PI * 2); ctx.fill();
+    if (p.recoil > 0) ctx.translate(-Math.sin(p.recoil * Math.PI * 5) * 4, 0);
+    ctx.strokeStyle = '#2e9d64'; ctx.lineWidth = 8; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(0, 29); ctx.lineTo(-2, -5); ctx.stroke();
+    ctx.fillStyle = '#42ad70';
+    ctx.beginPath(); ctx.ellipse(-18, 22, 18, 8, -0.45, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(18, 17, 18, 8, 0.45, 0, Math.PI * 2); ctx.fill();
+    if (p.type === 'sunflower') {
+      for (var i = 0; i < 12; i++) {
+        ctx.save(); ctx.rotate(i * Math.PI / 6); ctx.fillStyle = i % 2 ? '#ffd64f' : '#ffc13c';
+        ctx.beginPath(); ctx.ellipse(0, -41, 10, 20, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      }
+      ctx.fillStyle = '#884d24'; ctx.beginPath(); ctx.arc(0, -20, 25, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffe5a0'; ctx.beginPath(); ctx.arc(-8, -24, 4, 0, Math.PI * 2); ctx.arc(8, -24, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#ffd496'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, -17, 8, 0.15, Math.PI - 0.15); ctx.stroke();
+    } else if (p.type === 'pea') {
+      ctx.fillStyle = '#55bd73'; ctx.beginPath(); ctx.arc(-4, -20, 27, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#64c97d'; ctx.beginPath(); ctx.roundRect(13, -31, 34, 25, 12); ctx.fill();
+      ctx.fillStyle = '#2f8555'; ctx.beginPath(); ctx.ellipse(46, -18, 6, 12, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#173f33'; ctx.beginPath(); ctx.arc(2, -27, 5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(3.5, -28.5, 1.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#3ca568'; ctx.beginPath(); ctx.ellipse(-16, -12, 10, 8, -0.4, 0, Math.PI * 2); ctx.fill();
+    } else if (p.type === 'wall') {
+      var ratio = p.hp / def.hp;
+      ctx.fillStyle = ratio > 0.55 ? '#bb814d' : '#a66c43'; ctx.beginPath(); ctx.ellipse(0, -3, 31, 39, 0.05, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.ellipse(-10, -18, 9, 16, -0.3, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#32261e'; ctx.beginPath(); ctx.arc(-10, -8, 4, 0, Math.PI * 2); ctx.arc(10, -8, 4, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#6e4029'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 1, 9, 0.1, Math.PI - 0.1); ctx.stroke();
+      if (ratio < 0.65) { ctx.strokeStyle = '#70472c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(17, -28); ctx.lineTo(11, -16); ctx.lineTo(19, -10); ctx.stroke(); }
+    } else if (p.type === 'star') {
+      ctx.fillStyle = '#6c58c8'; ctx.beginPath(); ctx.moveTo(-28, -3); ctx.lineTo(0, -54); ctx.lineTo(28, -3); ctx.lineTo(20, 28); ctx.lineTo(-20, 28); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#8a76e1'; ctx.beginPath(); ctx.moveTo(-23, 2); ctx.lineTo(0, -47); ctx.lineTo(23, 2); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffd65a'; ctx.beginPath(); ctx.arc(0, -17, 23, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#3e315e'; ctx.beginPath(); ctx.arc(-7, -21, 3.5, 0, Math.PI * 2); ctx.arc(7, -21, 3.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#5c4775'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, -15, 7, 0.1, Math.PI - 0.1); ctx.stroke();
+      ctx.fillStyle = '#6b57c6'; ctx.beginPath(); ctx.moveTo(-25, -29); ctx.lineTo(-3, -72); ctx.lineTo(20, -32); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffd65a'; ctx.beginPath(); ctx.arc(-1, -56, 5, 0, Math.PI * 2); ctx.fill();
+    }
+    if (p.eatFlash > 0) { ctx.fillStyle = 'rgba(255,120,100,.22)'; ctx.beginPath(); ctx.arc(0, -10, 38, 0, Math.PI * 2); ctx.fill(); }
+    if (p.hp < def.hp) drawHealthBar(0, -70, 54, p.hp / def.hp, '#5ec47b');
+    ctx.restore();
+  }
+  function drawEnemy(enemy, now) {
+    var def = ENEMIES[enemy.type], s = enemy.size;
+    var bob = enemy.eating ? Math.sin(now / 95 + enemy.id) * 3 : Math.sin(now / 190 + enemy.bob) * 2;
+    ctx.save(); ctx.translate(enemy.x, enemy.y + bob); ctx.scale(s, s);
+    ctx.fillStyle = 'rgba(20,63,47,.22)'; ctx.beginPath(); ctx.ellipse(0, 50, 31, 11, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#3d376b'; ctx.lineWidth = 10; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-11, 34); ctx.lineTo(-14 + bob, 55); ctx.moveTo(11, 34); ctx.lineTo(15 - bob, 55); ctx.stroke();
+    ctx.fillStyle = def.body; ctx.beginPath(); ctx.roundRect(-26, -5, 52, 48, 17); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.16)'; ctx.beginPath(); ctx.roundRect(-18, 2, 15, 32, 7); ctx.fill();
+    ctx.fillStyle = '#ffd65a'; ctx.font = '900 28px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(def.symbol, 0, 19);
+    ctx.strokeStyle = def.body; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(-24, 9); ctx.lineTo(-43, 21); ctx.moveTo(24, 10); ctx.lineTo(39, 26); ctx.stroke();
+    ctx.fillStyle = def.head; ctx.beginPath(); ctx.ellipse(-3, -29, 29, 32, -0.06, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.14)'; ctx.beginPath(); ctx.ellipse(-14, -42, 10, 13, -0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#203d34'; ctx.beginPath(); ctx.arc(-14, -32, 5, 0, Math.PI * 2); ctx.arc(6, -31, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-12.5, -33.5, 1.5, 0, Math.PI * 2); ctx.arc(7.5, -32.5, 1.5, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#34483f'; ctx.beginPath(); ctx.roundRect(-16, -19, 25, 11, 4); ctx.fill();
+    ctx.fillStyle = '#e4f3a8'; ctx.fillRect(-11, -18, 6, 4); ctx.fillRect(-1, -18, 6, 4);
+    if (enemy.type === 'runner') { ctx.fillStyle = '#d4583e'; ctx.beginPath(); ctx.moveTo(-29, -51); ctx.lineTo(20, -55); ctx.lineTo(12, -66); ctx.lineTo(-20, -60); ctx.closePath(); ctx.fill(); }
+    if (enemy.type === 'armored') {
+      ctx.fillStyle = '#7d8ba2'; ctx.beginPath(); ctx.roundRect(-30, -61, 55, 30, 8); ctx.fill();
+      ctx.fillStyle = '#aebbd0'; ctx.fillRect(-27, -57, 49, 6); ctx.fillStyle = '#58677e'; ctx.fillRect(-24, -37, 43, 5);
+    }
+    if (enemy.type === 'boss') {
+      ctx.fillStyle = '#ffd257'; ctx.beginPath(); ctx.moveTo(-29, -55); ctx.lineTo(-23, -78); ctx.lineTo(-9, -64); ctx.lineTo(0, -84); ctx.lineTo(10, -64); ctx.lineTo(24, -78); ctx.lineTo(28, -54); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#e85262'; ctx.beginPath(); ctx.arc(0, -69, 5, 0, Math.PI * 2); ctx.fill();
+    }
+    if (enemy.hitFlash > 0) { ctx.fillStyle = 'rgba(255,255,255,' + (enemy.hitFlash / 0.18 * 0.55) + ')'; ctx.beginPath(); ctx.arc(0, -15, 47, 0, Math.PI * 2); ctx.fill(); }
+    drawHealthBar(0, -83, enemy.type === 'boss' ? 84 : 58, clamp(enemy.hp / enemy.maxHp, 0, 1), enemy.type === 'boss' ? '#ed5a68' : '#ed776b');
+    ctx.restore();
+  }
+  function drawHealthBar(x, y, width, ratio, color) {
+    ctx.fillStyle = 'rgba(20,42,55,.55)'; ctx.beginPath(); ctx.roundRect(x - width / 2, y, width, 6, 3); ctx.fill();
+    ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(x - width / 2 + 1, y + 1, Math.max(0, (width - 2) * ratio), 4, 2); ctx.fill();
+  }
+  function drawProjectile(p, now) {
+    ctx.save(); ctx.translate(p.x, p.y + Math.sin(now / 90 + p.row) * 2);
+    if (p.kind === 'star') {
+      ctx.fillStyle = '#fff2a0'; ctx.shadowColor = '#9b84ff'; ctx.shadowBlur = 14; ctx.beginPath();
+      for (var i = 0; i < 10; i++) { var r = i % 2 ? 7 : 15, a = i * Math.PI / 5 - Math.PI / 2; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+      ctx.closePath(); ctx.fill(); ctx.fillStyle = '#7d68d8'; ctx.font = '900 11px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('×', 0, 1);
+    } else {
+      ctx.fillStyle = '#c9f58c'; ctx.shadowColor = '#b9ff7d'; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(0, 0, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#2d8f5d'; ctx.beginPath(); ctx.arc(-2, -2, 4, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  function drawSunDrop(s, now) {
+    ctx.save(); ctx.translate(s.x, s.y);
+    var r = 22 + Math.sin(now / 180 + s.x) * 2;
+    ctx.strokeStyle = 'rgba(255,214,75,.8)'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+    for (var i = 0; i < 10; i++) { var a = i * Math.PI / 5 + now / 1800; ctx.beginPath(); ctx.moveTo(Math.cos(a) * (r + 4), Math.sin(a) * (r + 4)); ctx.lineTo(Math.cos(a) * (r + 11), Math.sin(a) * (r + 11)); ctx.stroke(); }
+    var g = ctx.createRadialGradient(-6, -7, 2, 0, 0, r); g.addColorStop(0, '#fff6ad'); g.addColorStop(0.6, '#ffd24b'); g.addColorStop(1, '#f0a02a');
+    ctx.fillStyle = g; ctx.shadowColor = 'rgba(255,217,89,.65)'; ctx.shadowBlur = 18; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowBlur = 0; ctx.fillStyle = '#fff3a5'; ctx.font = '900 23px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('+', 0, -1);
+    ctx.restore();
+  }
+  function drawBeams(now) {
+    game.beams.forEach(function (beam) {
+      var alpha = beam.life / beam.maxLife;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      var grad = ctx.createLinearGradient(45, 0, beam.x, 0); grad.addColorStop(0, 'rgba(255,255,255,0)'); grad.addColorStop(.3, 'rgba(255,229,103,' + (alpha * .65) + ')'); grad.addColorStop(1, 'rgba(255,255,255,' + alpha + ')');
+      ctx.strokeStyle = grad; ctx.lineWidth = 18 * alpha; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(45, beam.y); ctx.lineTo(beam.x, beam.y); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,' + alpha + ')'; ctx.lineWidth = 5 * alpha; ctx.stroke();
+      ctx.restore();
+    });
+  }
+  function drawParticles() {
+    game.particles.forEach(function (p) {
+      var alpha = clamp(p.life / p.maxLife, 0, 1);
+      ctx.save(); ctx.globalAlpha = alpha;
+      if (p.kind === 'text') {
+        ctx.font = '900 ' + p.size + 'px "PingFang SC", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.lineWidth = 5; ctx.strokeStyle = 'rgba(25,54,74,.65)'; ctx.strokeText(p.text, p.x, p.y); ctx.fillStyle = p.color; ctx.fillText(p.text, p.x, p.y);
+      } else { ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.size * alpha, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+    });
+  }
+  function drawStorm(now) {
+    var alpha = clamp(game.storm / 1.15, 0, 1);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    var grad = ctx.createRadialGradient(480, 300, 20, 480, 300, 500); grad.addColorStop(0, 'rgba(255,246,170,' + alpha * .42 + ')'); grad.addColorStop(.55, 'rgba(133,112,235,' + alpha * .24 + ')'); grad.addColorStop(1, 'rgba(133,112,235,0)');
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, 960, 560);
+    for (var i = 0; i < 26; i++) {
+      var a = i * Math.PI * 2 / 26 + now / 600, radius = 80 + (i % 4) * 65;
+      ctx.fillStyle = i % 2 ? 'rgba(255,235,120,' + alpha * .8 + ')' : 'rgba(192,178,255,' + alpha * .8 + ')';
+      ctx.beginPath(); ctx.arc(480 + Math.cos(a) * radius, 300 + Math.sin(a) * radius * .6, 5 + (i % 3) * 2, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  function drawPlacementPreview() {
+    if (!game || !game.active || game.paused || game.hoverCell < 0) return;
+    var row = Math.floor(game.hoverCell / COLS), col = game.hoverCell % COLS;
+    ctx.save(); ctx.strokeStyle = game.shovel ? '#ffb14e' : '#fff2a0'; ctx.lineWidth = 4; ctx.setLineDash([8, 6]); ctx.strokeRect(LAWN.x + col * LAWN.cw + 4, LAWN.y + row * LAWN.ch + 4, LAWN.cw - 8, LAWN.ch - 8); ctx.restore();
+  }
+
+  // ===== Canvas input =====
+  function pointerPosition(event) {
+    var rect = canvas.getBoundingClientRect();
+    return { x: (event.clientX - rect.left) / rect.width * 960, y: (event.clientY - rect.top) / rect.height * 560 };
+  }
+  function cellAtPoint(pos) {
+    var col = Math.floor((pos.x - LAWN.x) / LAWN.cw), row = Math.floor((pos.y - LAWN.y) / LAWN.ch);
+    if (col < 0 || col >= COLS || row < 0 || row >= ROWS) return -1;
+    return row * COLS + col;
+  }
+  canvas.addEventListener('pointermove', function (event) {
+    if (!game || !game.active) return;
+    game.hoverCell = cellAtPoint(pointerPosition(event));
+  });
+  canvas.addEventListener('pointerleave', function () { if (game) game.hoverCell = -1; });
+  canvas.addEventListener('pointerdown', function (event) {
+    if (!game || !game.active || game.paused || game.over) return;
+    var pos = pointerPosition(event);
+    for (var i = game.suns.length - 1; i >= 0; i--) {
+      var sun = game.suns[i], dx = pos.x - sun.x, dy = pos.y - sun.y;
+      if (dx * dx + dy * dy < 43 * 43) { collectSun(sun); event.preventDefault(); return; }
+    }
+    var cell = cellAtPoint(pos); if (cell < 0) return;
+    var col = cell % COLS, row = Math.floor(cell / COLS);
+    var existing = game.plants.find(function (p) { return p.row === row && p.col === col; });
+    if (game.shovel) {
+      if (existing) {
+        existing.hp = 0; burst(existing.x, existing.y, '#d5b57a', 10, 75); addFloat(existing.x, existing.y - 25, '已铲除', '#fff1c2', 16); tone(260, 0.08, 'sine', 0.03);
+      } else toast('这里没有植物可以铲除');
+      return;
+    }
+    if (!game.selectedSeed) { toast('请先选择一张植物卡片'); return; }
+    var type = game.selectedSeed, def = PLANTS[type], cd = game.cooldowns[type] || 0;
+    if (existing) { toast('这个格子里已经有植物了'); return; }
+    if (cd > 0) { toast('这张植物卡还在冷却中'); return; }
+    if (game.sun < def.cost) { toast('阳光不足，先答对题目或收集阳光'); tone(180, 0.1, 'triangle', 0.03); return; }
+    var plant = { id: ++entityId, type: type, row: row, col: col, x: cellX(col), y: cellY(row), hp: def.hp, maxHp: def.hp, actionTimer: def.first, recoil: 0, pop: 0.35, hitFlash: 0, eatFlash: 0 };
+    game.plants.push(plant); game.sun -= def.cost; game.cooldowns[type] = def.cooldown; game.score += 5;
+    burst(plant.x, plant.y + 18, '#b9ef77', 8, 65); addFloat(plant.x, plant.y - 45, def.name + '就位', '#fff6bb', 17); sfxPlant();
+    $('#canvasTip').style.opacity = '0'; updateHUD(); updateSeedBank();
+  });
+
+  // ===== Pause / navigation / result =====
+  function togglePause(force) {
+    if (!game || !game.active || game.over) return;
+    game.paused = typeof force === 'boolean' ? force : !game.paused;
+    $('#pauseOverlay').hidden = !game.paused; $('#pauseBtn').textContent = game.paused ? '▶' : 'Ⅱ';
+  }
+  $('#pauseBtn').addEventListener('click', function () { togglePause(); });
+  $('#resumeBtn').addEventListener('click', function () { togglePause(false); });
+  $('#battleSoundBtn').addEventListener('click', function () {
+    soundOn = !soundOn; store.sound = soundOn; saveStore(); $('#battleSoundBtn').classList.toggle('muted', !soundOn);
+    if (soundOn) { initAudio(); tone(520, 0.08, 'sine', 0.03); } toast(soundOn ? '音效已开启' : '音效已关闭');
+  });
+  function leaveBattle() {
+    clearTimeout(questionTimer); clearTimeout(tipTimer);
+    if (game) game.active = false;
+    $('#battleView').hidden = true; $('#lobbyView').hidden = false; $('#battleResult').hidden = true; $('#pauseOverlay').hidden = true;
+    renderLobby(); window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+  $('#backToLobbyBtn').addEventListener('click', leaveBattle);
+  $('#resultLobbyBtn').addEventListener('click', leaveBattle);
+  $('#resultAgainBtn').addEventListener('click', function () { if (game) startBattle(game.unit, game.stage); });
+
+  function endBattle(win) {
+    if (!game || game.over) return;
+    game.over = true; game.active = false; clearTimeout(questionTimer);
+    var accuracy = game.stats.answered ? Math.round(game.stats.correct / game.stats.answered * 100) : 0;
+    var stars = win ? (game.houseHp >= 4 && accuracy >= 70 ? 3 : game.houseHp >= 3 || accuracy >= 60 ? 2 : 1) : 0;
+    game.score += win ? 500 + game.houseHp * 60 : 0;
+    var old = store.records[game.stage.id] || { bestScore: 0, bestStars: 0, clears: 0, bestCorrect: 0 };
+    store.records[game.stage.id] = { bestScore: Math.max(old.bestScore || 0, game.score), bestStars: Math.max(old.bestStars || 0, stars), clears: (old.clears || 0) + (win ? 1 : 0), bestCorrect: Math.max(old.bestCorrect || 0, game.stats.correct) };
+    saveStore();
+    var panel = $('#resultPanel'); panel.classList.toggle('defeat', !win);
+    $('#resultLabel').textContent = win ? 'VICTORY · 守卫成功' : 'GARDEN LOST · 防线失守';
+    $('#resultTitle').textContent = win ? '花园守住了！' : '房子被错题怪突破了';
+    $('#resultSubtitle').textContent = win ? '你用数学和植物击退了全部 5 波错题怪' : '别灰心，多答对几题、及时种下植物，再挑战一次！';
+    $$('.result-stars span').forEach(function (s, i) { s.classList.toggle('on', i < stars); s.style.animationDelay = i * 0.12 + 's'; });
+    $('#resultScore').textContent = game.score; $('#resultCorrect').textContent = game.stats.correct + ' / ' + game.stats.answered;
+    $('#resultKills').textContent = game.kills; $('#resultStreak').textContent = game.stats.maxStreak;
+    var tips = win ? (stars === 3 ? '满星防守！答题又准，布阵又好，数学就是最厉害的武器！' : '防守成功！保持答题手感，下一次可以争取三星评价。') : '试试先种阳光花攒阳光，再在怪物多的那一行补上算术射手。';
+    $('#resultTip').innerHTML = '<span>' + (win ? '🥳' : '🌱') + '</span><p>' + tips + '</p>';
+    $('#resultConfetti').innerHTML = win && stars >= 2 ? Array.from({ length: 30 }, function (_, i) { return '<i style="left:' + (i * 37) % 100 + '%;--c:' + ['#ffc94f', '#ff8b61', '#57bfa0', '#4b9fe0', '#8a78e6'][i % 5] + ';--d:' + (2.2 + i % 5 * 0.35) + 's;--delay:' + (i % 7 * 0.12) + 's"></i>'; }).join('') : '';
+    $('#battleResult').hidden = false;
+    if (win) { tone(523, 0.16, 'sine', 0.05); tone(659, 0.16, 'sine', 0.05, 0.12); tone(784, 0.18, 'sine', 0.05, 0.24); tone(1047, 0.32, 'sine', 0.055, 0.36); }
+    else sfxWrong();
+  }
+
+  // ===== Main loop =====
+  function frame(now) {
+    var dt = Math.min(0.05, (now - rafLast) / 1000); rafLast = now;
+    if (game && game.active && !game.paused && !game.over) updateGame(dt);
+    if (!$('#battleView').hidden) renderScene(now);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // Debug/QA hooks are harmless and only expose read-only state plus controlled test helpers.
+  window.__mathDefense = {
+    get state() { return game; },
+    get question() { return currentQuestion; },
+    units: UNITS,
+    start: function (unitId, stageId) { selectedUnitId = unitId; selectedStageId = stageId || UNITS.find(function (u) { return u.id === unitId; }).stages[0].id; updateLaunchPanel(); launchSelectedBattle(); },
+    collectAllSuns: function () { if (game) game.suns.forEach(collectSun); },
+    spawnSun: function (x, y, value) { if (game) game.suns.push({ x: x || 500, y: y || 300, startY: y || 300, targetY: y || 300, value: value || 25, age: 0, floating: true, speed: 0 }); },
+    damageAll: function (amount) { if (game) game.enemies.slice().forEach(function (e) { damageEnemy(e, amount || 999, 'storm'); }); },
+  };
+
+  if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+    window.addEventListener('load', function () { navigator.serviceWorker.register('sw.js').catch(function () {}); });
+  }
+
+  renderLobby(); updateHUD();
+})();
