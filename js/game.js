@@ -877,6 +877,13 @@
     collectAllSuns: function () { if (game) game.suns.forEach(collectSun); },
     spawnSun: function (x, y, value) { if (game) game.suns.push({ x: x || 500, y: y || 300, startY: y || 300, targetY: y || 300, value: value || 25, age: 0, floating: true, speed: 0 }); },
     damageAll: function (amount) { if (game) game.enemies.slice().forEach(function (e) { damageEnemy(e, amount || 999, 'storm'); }); },
+    nextQuestion: function () { if (game && game.active && !game.over) newMathQuestion(); },
+    advance: function (seconds) {
+      if (!game || !game.active || game.over) return;
+      var steps = Math.max(1, Math.round((seconds || 0.1) / 0.05));
+      for (var i = 0; i < steps && game && game.active && !game.over; i++) updateGame(0.05);
+      if (game) { updateHUD(); updateSeedBank(); renderScene(performance.now()); }
+    },
   };
 
   if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
