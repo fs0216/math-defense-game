@@ -27,7 +27,12 @@
       <section class="hero">
         <div class="hero-sky" aria-hidden="true"><i></i><i></i><i></i></div>
         <div class="hero-copy">
-          <span class="hero-tag"><i></i> <span id="heroScopeTag">人教版二年级上册 · 2025 新教材专项</span></span>
+          <div class="hero-scope-picker" aria-label="切换学习范围">
+            <i class="scope-dot"></i>
+            <label><span>年级</span><select id="heroGradeSelect" aria-label="选择年级"><option value="1">一年级</option><option value="2" selected>二年级</option><option value="3">三年级</option><option value="4">四年级</option><option value="5">五年级</option><option value="6">六年级</option></select></label>
+            <label><span>学期</span><select id="heroSemesterSelect" aria-label="选择学期"><option value="1" selected>上册</option><option value="2">下册</option></select></label>
+            <label class="book-label"><span>教材</span><select id="heroTextbookSelect" aria-label="选择教材版本"></select></label>
+          </div>
           <h1>答对数学题，<br><em>种出植物守住花园！</em></h1>
           <p>阳光会掉落，错题怪会一波波靠近。把数学题变成智慧炮弹，种下算术射手、阳光花、坚果卫士和星星法师，守住 5 波进攻。</p>
           <div class="hero-actions">

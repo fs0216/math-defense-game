@@ -156,12 +156,15 @@
     var isStructured = Boolean(curriculum.getUnits(store.grade, store.semester, store.textbook));
     $('#defenseGradeSelect').value = String(store.grade);
     $('#defenseSemesterSelect').value = String(store.semester);
+    $('#heroGradeSelect').value = String(store.grade);
+    $('#heroSemesterSelect').value = String(store.semester);
     $('#defenseTextbookSelect').innerHTML = TEXTBOOKS.map(function (b) {
       return '<option value="' + b.id + '"' + (b.id === store.textbook ? ' selected' : '') + '>' + b.label + '</option>';
     }).join('');
-    $('#heroScopeTag').textContent = store.grade === 2 && store.semester === 1 && store.textbook === 'pep'
-      ? '人教版二年级上册 · 2025 新教材专项'
-      : meta.label + (store.semester === 1 ? '上册' : '下册') + ' · ' + book.label;
+    $('#heroTextbookSelect').innerHTML = TEXTBOOKS.map(function (b) {
+      return '<option value="' + b.id + '"' + (b.id === store.textbook ? ' selected' : '') + '>' + b.label + '</option>';
+    }).join('');
+    $('#heroTextbookSelect').value = store.textbook;
     $('#unitSectionHint').textContent = isStructured
       ? '每个战场对应 2025 新教材的一个单元，题目会随所选课时变化。'
       : '当前按该册 ' + units.length + ' 个知识与实践章节生成战场，选择任意章节即可开战。';
@@ -206,18 +209,19 @@
     selectedStageId = unit.stages[0].id;
     renderLobby(); tone(460, 0.07, 'sine', 0.025);
   });
-  $('#defenseGradeSelect').addEventListener('change', function (event) {
-    store.grade = Number(event.target.value); store.selectedUnit = null; store.selectedStage = null;
+  function applyScope(grade, semester, textbook) {
+    store.grade = Number(grade);
+    store.semester = Number(semester);
+    store.textbook = textbook;
+    store.selectedUnit = null; store.selectedStage = null;
     refreshUnits(); renderLobby(); tone(460, 0.07, 'sine', 0.025);
-  });
-  $('#defenseSemesterSelect').addEventListener('change', function (event) {
-    store.semester = Number(event.target.value); store.selectedUnit = null; store.selectedStage = null;
-    refreshUnits(); renderLobby(); tone(460, 0.07, 'sine', 0.025);
-  });
-  $('#defenseTextbookSelect').addEventListener('change', function (event) {
-    store.textbook = event.target.value; store.selectedUnit = null; store.selectedStage = null;
-    refreshUnits(); renderLobby(); tone(460, 0.07, 'sine', 0.025);
-  });
+  }
+  $('#defenseGradeSelect').addEventListener('change', function () { applyScope($('#defenseGradeSelect').value, $('#defenseSemesterSelect').value, $('#defenseTextbookSelect').value); });
+  $('#defenseSemesterSelect').addEventListener('change', function () { applyScope($('#defenseGradeSelect').value, $('#defenseSemesterSelect').value, $('#defenseTextbookSelect').value); });
+  $('#defenseTextbookSelect').addEventListener('change', function () { applyScope($('#defenseGradeSelect').value, $('#defenseSemesterSelect').value, $('#defenseTextbookSelect').value); });
+  $('#heroGradeSelect').addEventListener('change', function () { applyScope($('#heroGradeSelect').value, $('#heroSemesterSelect').value, $('#heroTextbookSelect').value); });
+  $('#heroSemesterSelect').addEventListener('change', function () { applyScope($('#heroGradeSelect').value, $('#heroSemesterSelect').value, $('#heroTextbookSelect').value); });
+  $('#heroTextbookSelect').addEventListener('change', function () { applyScope($('#heroGradeSelect').value, $('#heroSemesterSelect').value, $('#heroTextbookSelect').value); });
   $('#stageSelect').addEventListener('change', function (event) { selectedStageId = event.target.value; updateLaunchPanel(); });
   $('#quickStartBtn').addEventListener('click', function () { launchSelectedBattle(); });
   $('#launchBtn').addEventListener('click', function () { launchSelectedBattle(); });
