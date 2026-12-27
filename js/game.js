@@ -6,7 +6,9 @@
   var $ = function (selector, root) { return (root || document).querySelector(selector); };
   var $$ = function (selector, root) { return Array.prototype.slice.call((root || document).querySelectorAll(selector)); };
   var STORAGE_KEY = 'math-defense-v1';
-  var UNITS = curriculum.getUnits(2, 1, 'pep');
+  var TEXTBOOKS = curriculum.TEXTBOOKS;
+  var GRADE_META = curriculum.GRADE_META;
+  var FLAT_COLORS = ['#4b9fe0', '#ff8b61', '#54bda0', '#8a78e6', '#ef7394', '#e9a637', '#39a9c5', '#7aae4e', '#d27c55'];
   var UNIT_LABELS = {
     g2a_u1: '第一单元', g2a_u2: '第二单元', g2a_u3: '第三单元',
     g2a_p1: '综合实践', g2a_u4: '第四单元', g2a_p2: '综合实践', g2a_u5: '第五单元',
@@ -33,22 +35,30 @@
   };
 
   function defaultStore() {
-    return { sound: true, selectedUnit: 'g2a_u1', selectedStage: 'g2a_u1_s1', records: {} };
+    return { sound: true, grade: 2, semester: 1, textbook: 'pep', selectedUnit: 'g2a_u1', selectedStage: 'g2a_u1_s1', records: {} };
   }
   function loadStore() {
     try {
       var raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return defaultStore();
       var parsed = JSON.parse(raw);
-      return { sound: parsed.sound !== false, selectedUnit: parsed.selectedUnit || 'g2a_u1', selectedStage: parsed.selectedStage || 'g2a_u1_s1', records: parsed.records || {} };
+      var grade = Number(parsed.grade);
+      if (!Number.isInteger(grade) || grade < 1 || grade > 6) grade = 2;
+      var semester = Number(parsed.semester) === 2 ? 2 : 1;
+      var textbook = TEXTBOOKS.some(function (b) { return b.id === parsed.textbook; }) ? parsed.textbook : 'pep';
+      return {
+        sound: parsed.sound !== false, grade: grade, semester: semester, textbook: textbook,
+        selectedUnit: parsed.selectedUnit || null, selectedStage: parsed.selectedStage || null, records: parsed.records || {},
+      };
     } catch (e) { return defaultStore(); }
   }
   var store = loadStore();
   var soundOn = store.sound !== false;
   var audioCtx = null;
-  var selectedUnitId = UNITS.some(function (u) { return u.id === store.selectedUnit; }) ? store.selectedUnit : UNITS[0].id;
-  var allStages = UNITS.flatMap(function (u) { return u.stages; });
-  var selectedStageId = allStages.some(function (s) { return s.id === store.selectedStage; }) ? store.selectedStage : UNITS[0].stages[0].id;
+  var units = [];
+  var allStages = [];
+  var selectedUnitId = null;
+  var selectedStageId = null;
   var game = null;
   var currentQuestion = null;
   var questionLocked = false;
@@ -61,6 +71,37 @@
 
   function saveStore() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(store)); } catch (e) { /* ignore */ }
+  }
+  function buildDefenseUnits(grade, semester, textbook) {
+    var structured = curriculum.getUnits(grade, semester, textbook);
+    if (structured) return structured;
+    return curriculum.getChapters(grade, semester, textbook).map(function (chapter, index) {
+      var unitId = 'battle-' + chapter.id;
+      return {
+        id: unitId, index: index + 1, title: chapter.title, icon: chapter.icon,
+        color: FLAT_COLORS[index % FLAT_COLORS.length],
+        description: '重点：' + chapter.skills.join('、') + '。',
+        isFlat: true, label: '知识战场 ' + (index + 1),
+        stages: [Object.assign({}, chapter, { unitId: unitId, unitIndex: index + 1, unitTitle: chapter.title, indexInUnit: 1, stageType: 'lesson' })],
+      };
+    });
+  }
+  function refreshUnits(preferredUnit, preferredStage) {
+    units = buildDefenseUnits(store.grade, store.semester, store.textbook);
+    if (!units.length) {
+      store.grade = 2; store.semester = 1; store.textbook = 'pep';
+      units = buildDefenseUnits(2, 1, 'pep');
+    }
+    allStages = units.reduce(function (list, unit) { return list.concat(unit.stages); }, []);
+    selectedUnitId = units.some(function (unit) { return unit.id === preferredUnit; }) ? preferredUnit : units[0].id;
+    selectedStageId = allStages.some(function (stage) { return stage.id === preferredStage; }) ? preferredStage : units[0].stages[0].id;
+    store.selectedUnit = selectedUnitId; store.selectedStage = selectedStageId;
+    saveStore();
+  }
+  refreshUnits(store.selectedUnit, store.selectedStage);
+  function getUnitLabel(unit) {
+    if (unit.isFlat) return unit.label || '知识战场';
+    return UNIT_LABELS[unit.id] || '知识单元';
   }
   function fmtNum(value) {
     var n = Number(value);
@@ -110,30 +151,44 @@
   function renderLobby() {
     var html = '';
     var best = 0, clears = 0;
+    var meta = GRADE_META[store.grade] || GRADE_META[2];
+    var book = TEXTBOOKS.find(function (b) { return b.id === store.textbook; }) || TEXTBOOKS[0];
+    var isStructured = Boolean(curriculum.getUnits(store.grade, store.semester, store.textbook));
+    $('#defenseGradeSelect').value = String(store.grade);
+    $('#defenseSemesterSelect').value = String(store.semester);
+    $('#defenseTextbookSelect').innerHTML = TEXTBOOKS.map(function (b) {
+      return '<option value="' + b.id + '"' + (b.id === store.textbook ? ' selected' : '') + '>' + b.label + '</option>';
+    }).join('');
+    $('#heroScopeTag').textContent = store.grade === 2 && store.semester === 1 && store.textbook === 'pep'
+      ? '人教版二年级上册 · 2025 新教材专项'
+      : meta.label + (store.semester === 1 ? '上册' : '下册') + ' · ' + book.label;
+    $('#unitSectionHint').textContent = isStructured
+      ? '每个战场对应 2025 新教材的一个单元，题目会随所选课时变化。'
+      : '当前按该册 ' + units.length + ' 个知识与实践章节生成战场，选择任意章节即可开战。';
     Object.keys(store.records).forEach(function (id) {
       var r = store.records[id]; best = Math.max(best, r.bestScore || 0); clears += r.clears || 0;
     });
     $('#lobbyBestScore').textContent = best;
     $('#lobbyClears').textContent = clears;
-    UNITS.forEach(function (unit, index) {
+    units.forEach(function (unit, index) {
       var record = unit.stages.reduce(function (sum, stage) {
         var r = store.records[stage.id] || {};
         sum.score = Math.max(sum.score, r.bestScore || 0); sum.stars += r.bestStars || 0; return sum;
       }, { score: 0, stars: 0 });
       html += '<button class="unit-battle-card ' + (unit.id === selectedUnitId ? 'selected' : '') + '" data-unit="' + unit.id + '" style="--c:' + unit.color + '">' +
         '<span class="u-icon">' + unit.icon + '</span>' +
-        '<small>' + (UNIT_LABELS[unit.id] || '知识单元') + '</small>' +
+        '<small>' + getUnitLabel(unit) + '</small>' +
         '<h3>' + unit.title + '</h3><p>' + unit.description + '</p>' +
-        '<div class="unit-card-foot"><span>' + unit.stages.length + ' 个关卡 · 5 波战斗</span><b>' + (record.score ? '最高 ' + record.score + ' 分' : '尚未出战') + '</b></div></button>';
+        '<div class="unit-card-foot"><span>' + (unit.isFlat ? '1 个知识战场 · 5 波战斗' : unit.stages.length + ' 个关卡 · 5 波战斗') + '</span><b>' + (record.score ? '最高 ' + record.score + ' 分' : '尚未出战') + '</b></div></button>';
     });
     $('#unitGrid').innerHTML = html;
     updateLaunchPanel();
   }
   function updateLaunchPanel() {
-    var unit = UNITS.find(function (u) { return u.id === selectedUnitId; }) || UNITS[0];
+    var unit = units.find(function (u) { return u.id === selectedUnitId; }) || units[0];
     if (!unit.stages.some(function (s) { return s.id === selectedStageId; })) selectedStageId = unit.stages[0].id;
     $('#launchArt').textContent = unit.icon;
-    $('#launchUnitLabel').textContent = UNIT_LABELS[unit.id] || '知识单元';
+    $('#launchUnitLabel').textContent = getUnitLabel(unit);
     $('#launchUnitTitle').textContent = unit.title;
     $('#launchUnitDesc').textContent = unit.description;
     $('#stageSelect').innerHTML = unit.stages.map(function (stage) {
@@ -147,9 +202,21 @@
   $('#unitGrid').addEventListener('click', function (event) {
     var card = event.target.closest('[data-unit]'); if (!card) return;
     selectedUnitId = card.dataset.unit;
-    var unit = UNITS.find(function (u) { return u.id === selectedUnitId; });
+    var unit = units.find(function (u) { return u.id === selectedUnitId; });
     selectedStageId = unit.stages[0].id;
     renderLobby(); tone(460, 0.07, 'sine', 0.025);
+  });
+  $('#defenseGradeSelect').addEventListener('change', function (event) {
+    store.grade = Number(event.target.value); store.selectedUnit = null; store.selectedStage = null;
+    refreshUnits(); renderLobby(); tone(460, 0.07, 'sine', 0.025);
+  });
+  $('#defenseSemesterSelect').addEventListener('change', function (event) {
+    store.semester = Number(event.target.value); store.selectedUnit = null; store.selectedStage = null;
+    refreshUnits(); renderLobby(); tone(460, 0.07, 'sine', 0.025);
+  });
+  $('#defenseTextbookSelect').addEventListener('change', function (event) {
+    store.textbook = event.target.value; store.selectedUnit = null; store.selectedStage = null;
+    refreshUnits(); renderLobby(); tone(460, 0.07, 'sine', 0.025);
   });
   $('#stageSelect').addEventListener('change', function (event) { selectedStageId = event.target.value; updateLaunchPanel(); });
   $('#quickStartBtn').addEventListener('click', function () { launchSelectedBattle(); });
@@ -326,7 +393,7 @@
     });
   }
   function launchSelectedBattle() {
-    var unit = UNITS.find(function (u) { return u.id === selectedUnitId; });
+    var unit = units.find(function (u) { return u.id === selectedUnitId; });
     var stage = unit.stages.find(function (s) { return s.id === selectedStageId; });
     if (stage) startBattle(unit, stage);
   }
@@ -346,7 +413,7 @@
     questionSerial = 0; currentQuestion = null; questionLocked = false;
     $('#lobbyView').hidden = true; $('#battleView').hidden = false; $('#battleResult').hidden = true;
     $('#battleUnitIcon').textContent = unit.icon;
-    $('#battleUnitLabel').textContent = (UNIT_LABELS[unit.id] || '知识单元') + ' · ' + unit.title + (hard ? ' · 挑战模式' : '');
+    $('#battleUnitLabel').textContent = getUnitLabel(unit) + ' · ' + unit.title + (hard ? ' · 挑战模式' : '');
     $('#battleStageTitle').textContent = stage.title;
     $('#battleSoundBtn').classList.toggle('muted', !soundOn);
     $$('.result-stars span').forEach(function (s) { s.classList.remove('on'); });
@@ -872,8 +939,8 @@
   window.__mathDefense = {
     get state() { return game; },
     get question() { return currentQuestion; },
-    units: UNITS,
-    start: function (unitId, stageId) { selectedUnitId = unitId; selectedStageId = stageId || UNITS.find(function (u) { return u.id === unitId; }).stages[0].id; updateLaunchPanel(); launchSelectedBattle(); },
+    get units() { return units; },
+    start: function (unitId, stageId) { selectedUnitId = unitId; selectedStageId = stageId || units.find(function (u) { return u.id === unitId; }).stages[0].id; updateLaunchPanel(); launchSelectedBattle(); },
     collectAllSuns: function () { if (game) game.suns.forEach(collectSun); },
     spawnSun: function (x, y, value) { if (game) game.suns.push({ x: x || 500, y: y || 300, startY: y || 300, targetY: y || 300, value: value || 25, age: 0, floating: true, speed: 0 }); },
     damageAll: function (amount) { if (game) game.enemies.slice().forEach(function (e) { damageEnemy(e, amount || 999, 'storm'); }); },

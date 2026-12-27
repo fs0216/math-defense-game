@@ -143,7 +143,7 @@
   ];
 
   const TEXTBOOKS = [
-    { id: 'pep', label: '人教版（2025新）', note: '目录已核对' },
+    { id: 'pep', label: '人教版', note: '二上2025新教材已核对' },
     { id: 'bsd', label: '北师大版（常用）', note: '知识点参考' },
     { id: 'sj', label: '苏教版（常用）', note: '知识点参考' },
   ];
