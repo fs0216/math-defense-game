@@ -18,6 +18,7 @@
         <span><b>数学保卫战</b><small>MATH DEFENSE · 智慧花园</small></span>
       </a>
       <nav class="lobby-nav">
+        <button class="nav-tutorial" id="replayTutorialBtn"><span>🦊</span> 新手引导</button>
         <button class="nav-ghost" id="howBtn">怎么玩</button>
         <a class="nav-practice" href="practice.html"><span>📘</span> 章节练习模式</a>
       </nav>
@@ -73,6 +74,21 @@
         <div class="unit-grid" id="unitGrid"></div>
       </section>
 
+      <section class="mode-section">
+        <div class="mode-title"><div><span class="eyebrow">CHOOSE A GAME MODE</span><h2>选择玩法</h2></div><p>同一个知识课时，可以换三种完全不同的游戏来玩。</p></div>
+        <div class="mode-grid" id="modeGrid">
+          <button class="mode-card selected" data-mode="defense" style="--mc:#58b97e">
+            <span class="mode-icon">🛡️</span><div><small>策略塔防</small><h3>花园塔防</h3><p>答对题发射炮弹，收集阳光种植物，守住房子击退 5 波错题怪。</p></div><b>当前玩法 ✓</b>
+          </button>
+          <button class="mode-card" data-mode="rocket" style="--mc:#ef7b5f">
+            <span class="mode-icon">🚀</span><div><small>限时竞速</small><h3>极速火箭赛</h3><p>70 秒冲过终点！答对题加速前进，答错会减速，连对还能额外冲刺。</p></div><b>选择玩法 →</b>
+          </button>
+          <button class="mode-card" data-mode="bubble" style="--mc:#6d82e8">
+            <span class="mode-icon">🫧</span><div><small>反应挑战</small><h3>知识泡泡</h3><p>答案藏在四处漂浮的气泡里，快速找到并戳破正确气泡，完成 12 连击。</p></div><b>选择玩法 →</b>
+          </button>
+        </div>
+      </section>
+
       <section class="launch-panel" id="launchPanel">
         <div class="launch-art" id="launchArt">🧺</div>
         <div class="launch-info"><span class="eyebrow" id="launchUnitLabel">第一单元</span><h2 id="launchUnitTitle">分类与整理</h2><p id="launchUnitDesc">选择具体课时，开始保卫花园。</p></div>
@@ -95,6 +111,7 @@
         <div class="hud-pill score-pill"><span>得分</span><b id="scoreText">0</b></div>
         <button class="hud-btn" id="pauseBtn" title="暂停">Ⅱ</button>
         <button class="hud-btn" id="battleSoundBtn" title="音效">♪</button>
+        <button class="hud-btn" id="battleHelpBtn" title="查看玩法与重看引导">?</button>
       </div>
     </header>
 
@@ -160,17 +177,73 @@
     <div class="tutorial-pointer" id="tutorialPointer" hidden><span>👆</span><b id="tutorialPointerText">点这里</b></div>
   </section>
 
+  <section class="arcade-view rocket-view" id="rocketView" hidden>
+    <header class="arcade-header">
+      <button class="battle-back" id="rocketBackBtn"><span>←</span><b>返回大厅</b></button>
+      <div class="battle-title"><span>🚀</span><div><small id="rocketScope">知识竞速</small><h1 id="rocketStageTitle">极速火箭赛</h1></div></div>
+      <div class="arcade-hud">
+        <div class="hud-pill time-pill"><span>剩余</span><b id="rocketTime">70.0</b><small>秒</small></div>
+        <div class="hud-pill score-pill"><span>得分</span><b id="rocketScore">0</b></div>
+        <div class="hud-pill combo-pill"><span>🔥 连对</span><b id="rocketCombo">0</b></div>
+        <button class="hud-btn" id="rocketSoundBtn">♪</button>
+      </div>
+    </header>
+    <main class="rocket-layout">
+      <section class="rocket-stage">
+        <div class="rocket-sky"><i></i><i></i><i></i><span class="rocket-planet">🪐</span></div>
+        <div class="rocket-track">
+          <div class="track-dash"></div>
+          <div class="track-checkpoint cp1"><span>25%</span></div><div class="track-checkpoint cp2"><span>50%</span></div><div class="track-checkpoint cp3"><span>75%</span></div>
+          <div class="finish-flag">🏁<small>终点</small></div>
+          <div class="rocket-rival" id="rocketRival"><span>🛸</span><small>慢吞吞号</small></div>
+          <div class="rocket-runner" id="rocketRunner"><span>🚀</span><i></i><small>你的火箭</small></div>
+        </div>
+        <div class="rocket-progress-panel"><div><span>飞行进度</span><b id="rocketProgressText">0%</b></div><div class="rocket-progress"><i id="rocketProgressFill"></i></div><small>答对 +10% 航程并获得连对加速；答错后退 2% 航程</small></div>
+        <div class="rocket-speed-pop" id="rocketSpeedPop">加速！</div>
+      </section>
+      <aside class="arcade-question-panel">
+        <div class="console-head"><div><span class="eyebrow">TURBO MATH</span><h2>火箭充能题</h2></div><span class="streak-pill" id="rocketStreakLabel">连对 0</span></div>
+        <div class="arcade-question-card"><div class="question-meta"><span id="rocketSkill">本课知识</span><em id="rocketQNum">第 1 题</em></div><p class="question-text" id="rocketQuestionText">题目加载中…</p><div class="game-options" id="rocketOptions"></div><div class="game-feedback" id="rocketFeedback" hidden><b id="rocketFeedbackTitle"></b><p id="rocketFeedbackText"></p></div></div>
+        <div class="rocket-tip"><span>💡</span><p>越快答对，火箭越快！连续答对 3 题会触发 <b>超级冲刺 +3%</b>。</p></div>
+      </aside>
+    </main>
+    <div class="arcade-result" id="rocketResult" hidden><div class="arcade-result-card"><div class="result-confetti" id="rocketConfetti"></div><span class="result-label" id="rocketResultLabel">FINISH</span><div class="result-stars" id="rocketStars"><span>★</span><span>★</span><span>★</span></div><h1 id="rocketResultTitle">冲过终点！</h1><p id="rocketResultSubtitle"></p><div class="result-grid"><div><span>最终得分</span><b id="rocketFinalScore">0</b></div><div><span>答对题目</span><b id="rocketCorrect">0</b></div><div><span>飞行进度</span><b id="rocketFinalProgress">0%</b></div><div><span>最高连对</span><b id="rocketMaxCombo">0</b></div></div><div class="result-tip" id="rocketResultTip"><span>🦊</span><p></p></div><div class="result-actions"><button class="result-secondary" id="rocketLobbyBtn">返回大厅</button><button class="result-primary" id="rocketAgainBtn">再比一次 →</button></div></div></div>
+  </section>
+
+  <section class="arcade-view bubble-view" id="bubbleView" hidden>
+    <header class="arcade-header">
+      <button class="battle-back" id="bubbleBackBtn"><span>←</span><b>返回大厅</b></button>
+      <div class="battle-title"><span>🫧</span><div><small id="bubbleScope">知识挑战</small><h1 id="bubbleStageTitle">知识泡泡</h1></div></div>
+      <div class="arcade-hud">
+        <div class="hud-pill time-pill"><span>剩余</span><b id="bubbleTime">50.0</b><small>秒</small></div>
+        <div class="hud-pill score-pill"><span>得分</span><b id="bubbleScore">0</b></div>
+        <div class="hud-pill combo-pill"><span>🔥 连对</span><b id="bubbleCombo">0</b></div>
+        <button class="hud-btn" id="bubbleSoundBtn">♪</button>
+      </div>
+    </header>
+    <main class="bubble-layout">
+      <section class="bubble-stage"><div class="bubble-bg"><i></i><i></i><i></i><i></i><i></i></div><div class="bubble-target"><span>已戳破</span><b id="bubbleHits">0 / 12</b><div><i id="bubbleHitFill"></i></div></div><div class="bubble-field" id="bubbleField"></div><div class="bubble-score-pop" id="bubbleScorePop">+100</div></section>
+      <aside class="arcade-question-panel bubble-panel">
+        <div class="console-head"><div><span class="eyebrow">POP THE ANSWER</span><h2>找到正确气泡</h2></div><span class="streak-pill" id="bubbleStreakLabel">连对 0</span></div>
+        <div class="arcade-question-card"><div class="question-meta"><span id="bubbleSkill">本课知识</span><em id="bubbleQNum">第 1 题</em></div><p class="question-text" id="bubbleQuestionText">题目加载中…</p><div class="game-feedback" id="bubbleFeedback" hidden><b id="bubbleFeedbackTitle"></b><p id="bubbleFeedbackText"></p></div></div>
+        <div class="bubble-instruction"><span>👆</span><div><b>在左边漂浮的泡泡里找答案</b><p>戳对 +100 分并换下一题；戳错扣 2 秒，连对会获得额外奖励。</p></div></div>
+      </aside>
+    </main>
+    <div class="arcade-result" id="bubbleResult" hidden><div class="arcade-result-card"><div class="result-confetti" id="bubbleConfetti"></div><span class="result-label" id="bubbleResultLabel">POP MASTER</span><div class="result-stars" id="bubbleStars"><span>★</span><span>★</span><span>★</span></div><h1 id="bubbleResultTitle">泡泡挑战完成！</h1><p id="bubbleResultSubtitle"></p><div class="result-grid"><div><span>最终得分</span><b id="bubbleFinalScore">0</b></div><div><span>戳对泡泡</span><b id="bubbleCorrect">0</b></div><div><span>戳破进度</span><b id="bubbleFinalHits">0 / 12</b></div><div><span>最高连对</span><b id="bubbleMaxCombo">0</b></div></div><div class="result-tip" id="bubbleResultTip"><span>🦊</span><p></p></div><div class="result-actions"><button class="result-secondary" id="bubbleLobbyBtn">返回大厅</button><button class="result-primary" id="bubbleAgainBtn">再玩一次 →</button></div></div></div>
+  </section>
+
   <div class="modal-layer" id="howModal" role="dialog" aria-modal="true">
     <div class="how-modal">
       <button class="modal-x" id="howCloseBtn">×</button>
       <span class="eyebrow">HOW TO PLAY</span><h2>数学保卫战怎么玩？</h2>
+      <p class="how-intro">同一个年级和课时有三种玩法：<b>花园塔防</b>用答题种植物守 5 波，<b>极速火箭赛</b>在 70 秒内答题冲过终点，<b>知识泡泡</b>在漂浮气泡里戳破正确答案。第一次玩建议观看互动引导。</p>
       <div class="how-grid">
         <article><span>⚡</span><h3>答对题 = 发射炮弹</h3><p>右侧数学充能台会不断出题。答对立刻攻击最靠近房子的错题怪、获得 15 阳光和 20 智慧能量；连续答对 3 题后炮弹伤害提升。</p></article>
         <article><span>🌻</span><h3>种植物 = 自动防守</h3><p>阳光花生产阳光，算术射手自动攻击同一行，坚果卫士阻挡怪物，星星法师造成高伤害和相邻行溅射。</p></article>
         <article><span>☀</span><h3>点击阳光 = 部署资源</h3><p>天空会掉落阳光，阳光花也会产出。先选植物卡片，再点草坪格子种植；选铲子后可以移除植物。</p></article>
         <article><span>🌀</span><h3>智慧风暴 = 全屏大招</h3><p>智慧能量到 100 时会自动释放风暴，对所有错题怪造成大量伤害。答错不会结束游戏，认真看解析后继续答题。</p></article>
       </div>
-      <button class="how-ok" id="howOkBtn">知道了，去保卫花园</button>
+      <div class="how-actions"><button class="how-replay" id="howReplayBtn"><span>🦊</span> 观看互动新手引导</button><button class="how-ok" id="howOkBtn">知道了</button></div>
     </div>
   </div>
 
@@ -178,5 +251,6 @@
   <script src="js/curriculum.js"></script>
   <script src="js/generators.js"></script>
   <script src="js/game.js"></script>
+  <script src="js/altgames.js"></script>
 </body>
 </html>

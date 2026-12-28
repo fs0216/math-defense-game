@@ -35,7 +35,7 @@
   };
 
   function defaultStore() {
-    return { sound: true, grade: 2, semester: 1, textbook: 'pep', selectedUnit: 'g2a_u1', selectedStage: 'g2a_u1_s1', records: {}, tutorialDone: false };
+    return { sound: true, grade: 2, semester: 1, textbook: 'pep', selectedUnit: 'g2a_u1', selectedStage: 'g2a_u1_s1', records: {}, tutorialDone: false, mode: 'defense' };
   }
   function loadStore() {
     try {
@@ -49,6 +49,7 @@
       return {
         sound: parsed.sound !== false, grade: grade, semester: semester, textbook: textbook,
         selectedUnit: parsed.selectedUnit || null, selectedStage: parsed.selectedStage || null, records: parsed.records || {}, tutorialDone: Boolean(parsed.tutorialDone),
+        mode: ['defense', 'rocket', 'bubble'].indexOf(parsed.mode) >= 0 ? parsed.mode : 'defense',
       };
     } catch (e) { return defaultStore(); }
   }
@@ -167,6 +168,13 @@
       return '<option value="' + b.id + '"' + (b.id === store.textbook ? ' selected' : '') + '>' + b.label + '</option>';
     }).join('');
     $('#heroTextbookSelect').value = store.textbook;
+    var modeNames = { defense: '开始花园塔防', rocket: '开始极速火箭赛', bubble: '开始知识泡泡' };
+    $$('.mode-card', $('#modeGrid')).forEach(function (card) {
+      var active = card.dataset.mode === store.mode;
+      card.classList.toggle('selected', active);
+      var label = $('b', card); if (label) label.textContent = active ? '当前玩法 ✓' : '选择玩法 →';
+    });
+    $('#launchBtn span').textContent = modeNames[store.mode] || modeNames.defense;
     $('#unitSectionHint').textContent = isStructured
       ? '每个战场对应 2025 新教材的一个单元，题目会随所选课时变化。'
       : '当前按该册 ' + units.length + ' 个知识与实践章节生成战场，选择任意章节即可开战。';
@@ -210,6 +218,10 @@
     var unit = units.find(function (u) { return u.id === selectedUnitId; });
     selectedStageId = unit.stages[0].id;
     renderLobby(); tone(460, 0.07, 'sine', 0.025);
+  });
+  $('#modeGrid').addEventListener('click', function (event) {
+    var card = event.target.closest('[data-mode]'); if (!card) return;
+    store.mode = card.dataset.mode; saveStore(); renderLobby(); tone(500, 0.08, 'sine', 0.028);
   });
   function applyScope(grade, semester, textbook) {
     store.grade = Number(grade);
@@ -358,6 +370,26 @@
     else if (tutorialStep === 5) finishTutorial(false);
   });
   $('#tutorialSkipBtn').addEventListener('click', function () { finishTutorial(true); });
+  function replayTutorial(unit, stage) {
+    closeHow();
+    if (window.MathArcadeGames) window.MathArcadeGames.stop();
+    store.mode = 'defense'; saveStore();
+    $('#rocketView').hidden = true; $('#bubbleView').hidden = true;
+    startBattle(unit, stage, true);
+  }
+  $('#replayTutorialBtn').addEventListener('click', function () {
+    var unit = units.find(function (u) { return u.id === selectedUnitId; }) || units[0];
+    var stage = unit.stages.find(function (s) { return s.id === selectedStageId; }) || unit.stages[0];
+    replayTutorial(unit, stage);
+  });
+  $('#howReplayBtn').addEventListener('click', function () {
+    if (game && game.unit && game.stage && !$('#battleView').hidden) replayTutorial(game.unit, game.stage);
+    else {
+      var unit = units.find(function (u) { return u.id === selectedUnitId; }) || units[0];
+      replayTutorial(unit, unit.stages.find(function (s) { return s.id === selectedStageId; }) || unit.stages[0]);
+    }
+  });
+  $('#battleHelpBtn').addEventListener('click', openHow);
 
   // ===== Seed bank =====
   function buildSeedBank() {
@@ -550,9 +582,12 @@
   function launchSelectedBattle() {
     var unit = units.find(function (u) { return u.id === selectedUnitId; });
     var stage = unit.stages.find(function (s) { return s.id === selectedStageId; });
-    if (stage) startBattle(unit, stage);
+    if (!stage) return;
+    if (store.mode === 'rocket' && window.MathArcadeGames) window.MathArcadeGames.start('rocket', unit, stage);
+    else if (store.mode === 'bubble' && window.MathArcadeGames) window.MathArcadeGames.start('bubble', unit, stage);
+    else startBattle(unit, stage);
   }
-  function startBattle(unit, stage) {
+  function startBattle(unit, stage, forceTutorial) {
     clearTimeout(questionTimer);
     initAudio();
     var hard = $('#difficultySelect').value === 'hard';
@@ -575,7 +610,7 @@
     $('#battleSoundBtn').classList.toggle('muted', !soundOn);
     $$('.result-stars span').forEach(function (s) { s.classList.remove('on'); });
     $('#pauseOverlay').hidden = true; $('#pauseBtn').textContent = 'Ⅱ';
-    if (!store.tutorialDone) {
+    if (!store.tutorialDone || forceTutorial) {
       game.queue = game.waves[0].slice();
       var def = ENEMIES.basic;
       game.enemies.push({
@@ -1150,6 +1185,34 @@
       var steps = Math.max(1, Math.round((seconds || 0.1) / 0.05));
       for (var i = 0; i < steps && game && game.active && !game.over; i++) updateGame(0.05);
       if (game) { updateHUD(); updateSeedBank(); renderScene(performance.now()); }
+    },
+  };
+  window.MathDefenseAPI = {
+    getSelection: function () {
+      var unit = units.find(function (u) { return u.id === selectedUnitId; }) || units[0];
+      var stage = unit.stages.find(function (s) { return s.id === selectedStageId; }) || unit.stages[0];
+      return { unit: unit, stage: stage };
+    },
+    getScopeLabel: function (unit) {
+      var meta = GRADE_META[store.grade] || GRADE_META[2];
+      var book = TEXTBOOKS.find(function (b) { return b.id === store.textbook; }) || TEXTBOOKS[0];
+      return meta.label + (store.semester === 1 ? '上册' : '下册') + ' · ' + getUnitLabel(unit) + ' · ' + unit.title + ' · ' + book.label;
+    },
+    createQuestion: function (stage) {
+      var question = generateGameQuestion(stage);
+      var options = makeOptions(question);
+      return {
+        question: question, options: options, correctIndex: options.indexOf(String(question.answer)),
+        prompt: question.prompt, answer: String(question.answer), explanation: question.explanation,
+        skill: (stage.skills && stage.skills[0]) || stage.title,
+      };
+    },
+    goLobby: function () {
+      clearTimeout(questionTimer); clearTimeout(tipTimer); clearTimeout(tutorialTimer);
+      if (game) game.active = false;
+      $('#battleView').hidden = true; $('#rocketView').hidden = true; $('#bubbleView').hidden = true;
+      $('#lobbyView').hidden = false; $('#lobbyView').scrollIntoView({ block: 'start' });
+      renderLobby(); window.scrollTo({ top: 0, behavior: 'auto' });
     },
   };
 
