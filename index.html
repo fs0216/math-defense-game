@@ -18,7 +18,6 @@
         <span><b>数学保卫战</b><small>MATH DEFENSE · 智慧花园</small></span>
       </a>
       <nav class="lobby-nav">
-        <button class="nav-tutorial" id="replayTutorialBtn"><span>🦊</span> 新手引导</button>
         <button class="nav-ghost" id="howBtn">怎么玩</button>
         <a class="nav-practice" href="practice.html"><span>📘</span> 章节练习模式</a>
       </nav>
@@ -34,15 +33,15 @@
             <label><span>学期</span><select id="heroSemesterSelect" aria-label="选择学期"><option value="1" selected>上册</option><option value="2">下册</option></select></label>
             <label class="book-label"><span>教材</span><select id="heroTextbookSelect" aria-label="选择教材版本"></select></label>
           </div>
-          <h1>答对数学题，<br><em>种出植物守住花园！</em></h1>
-          <p>阳光会掉落，错题怪会一波波靠近。把数学题变成智慧炮弹，种下算术射手、阳光花、坚果卫士和星星法师，守住 5 波进攻。</p>
+          <h1 id="heroTitle">答对数学题，<br><em>种出植物守住花园！</em></h1>
+          <p id="heroDesc">阳光会掉落，错题怪会一波波靠近。把数学题变成智慧炮弹，种下算术射手、阳光花、坚果卫士和星星法师，守住 5 波进攻。</p>
           <div class="hero-actions">
-            <button class="hero-start" id="quickStartBtn"><span>立即开始保卫战</span><i>▶</i></button>
+            <button class="hero-start" id="quickStartBtn"><span id="quickStartText">立即开始保卫战</span><i>▶</i></button>
             <button class="hero-secondary" id="scrollUnitsBtn">选择知识战场</button>
           </div>
-          <div class="hero-features"><span>⚔ 答题即攻击</span><span>🌱 4 种植物</span><span>👾 4 种错题怪</span><span>🏆 5 波关卡</span></div>
+          <div class="hero-features" id="heroFeatures"><span>⚔ 答题即攻击</span><span>🌱 4 种植物</span><span>👾 4 种错题怪</span><span>🏆 5 波关卡</span></div>
         </div>
-        <div class="hero-stage" aria-hidden="true">
+        <div class="hero-stage mode-defense" id="heroStage" aria-hidden="true">
           <div class="hero-sun">☀</div>
           <div class="hero-plant plant-sun"><span class="petals"></span><span class="face">◕‿◕</span><i class="stem"></i></div>
           <div class="hero-plant plant-pea"><span class="pea-head"><i></i></span><i class="stem"></i><span class="leaf l1"></span><span class="leaf l2"></span></div>
@@ -50,10 +49,12 @@
           <div class="hero-zombie z1"><span class="z-head"><i></i><i></i><b>?</b></span><span class="z-body">×</span></div>
           <div class="hero-zombie z2"><span class="z-head"><i></i><i></i><b>!</b></span><span class="z-body">−</span></div>
           <div class="hero-ground"></div>
+          <div class="hero-alt rocket-hero-art"><div class="hero-rocket"><i></i><span>🚀</span></div><div class="hero-orbit-planet">🪐</div><div class="hero-finish">🏁</div><div class="hero-stars"><i>✦</i><i>✧</i><i>✦</i><i>·</i></div></div>
+          <div class="hero-alt bubble-hero-art"><div class="hero-bubble hb1">12</div><div class="hero-bubble hb2">＋</div><div class="hero-bubble hb3">π</div><div class="hero-bubble hb4">×</div><div class="hero-bubble hb5">答对啦</div><div class="hero-bubble hb6">＝</div></div>
         </div>
       </section>
 
-      <section class="how-strip">
+      <section class="how-strip" id="howStrip">
         <article><span class="how-num">1</span><div><b>看题作答</b><small>答对发射智慧炮弹并增加阳光，连续答对伤害更高。</small></div></article>
         <article><span class="how-num">2</span><div><b>收集阳光</b><small>点击掉落的阳光，在草坪格子里种下喜欢的植物。</small></div></article>
         <article><span class="how-num">3</span><div><b>守住 5 波</b><small>植物会自动战斗，数学答题会触发炮弹和全屏智慧风暴。</small></div></article>
@@ -232,18 +233,42 @@
     <div class="arcade-result" id="bubbleResult" hidden><div class="arcade-result-card"><div class="result-confetti" id="bubbleConfetti"></div><span class="result-label" id="bubbleResultLabel">POP MASTER</span><div class="result-stars" id="bubbleStars"><span>★</span><span>★</span><span>★</span></div><h1 id="bubbleResultTitle">泡泡挑战完成！</h1><p id="bubbleResultSubtitle"></p><div class="result-grid"><div><span>最终得分</span><b id="bubbleFinalScore">0</b></div><div><span>戳对泡泡</span><b id="bubbleCorrect">0</b></div><div><span>戳破进度</span><b id="bubbleFinalHits">0 / 12</b></div><div><span>最高连对</span><b id="bubbleMaxCombo">0</b></div></div><div class="result-tip" id="bubbleResultTip"><span>🦊</span><p></p></div><div class="result-actions"><button class="result-secondary" id="bubbleLobbyBtn">返回大厅</button><button class="result-primary" id="bubbleAgainBtn">再玩一次 →</button></div></div></div>
   </section>
 
+  <div class="arcade-guide-layer" id="arcadeGuide" hidden>
+    <div class="arcade-guide-card">
+      <div class="guide-top"><span class="guide-icon" id="arcadeGuideIcon">🚀</span><div><small id="arcadeGuideStep">极速火箭赛新手引导 · 1 / 3</small><h2 id="arcadeGuideTitle"></h2></div></div>
+      <div class="guide-demo" id="arcadeGuideDemo"></div>
+      <p id="arcadeGuideText"></p>
+      <div class="guide-dots" id="arcadeGuideDots"></div>
+      <div class="guide-actions"><button class="guide-skip" id="arcadeGuideSkip">跳过引导</button><button class="guide-next" id="arcadeGuideNext"><span id="arcadeGuideNextText">下一步</span><b>→</b></button></div>
+    </div>
+  </div>
+
   <div class="modal-layer" id="howModal" role="dialog" aria-modal="true">
     <div class="how-modal">
       <button class="modal-x" id="howCloseBtn">×</button>
-      <span class="eyebrow">HOW TO PLAY</span><h2>数学保卫战怎么玩？</h2>
-      <p class="how-intro">同一个年级和课时有三种玩法：<b>花园塔防</b>用答题种植物守 5 波，<b>极速火箭赛</b>在 70 秒内答题冲过终点，<b>知识泡泡</b>在漂浮气泡里戳破正确答案。第一次玩建议观看互动引导。</p>
-      <div class="how-grid">
-        <article><span>⚡</span><h3>答对题 = 发射炮弹</h3><p>右侧数学充能台会不断出题。答对立刻攻击最靠近房子的错题怪、获得 15 阳光和 20 智慧能量；连续答对 3 题后炮弹伤害提升。</p></article>
-        <article><span>🌻</span><h3>种植物 = 自动防守</h3><p>阳光花生产阳光，算术射手自动攻击同一行，坚果卫士阻挡怪物，星星法师造成高伤害和相邻行溅射。</p></article>
-        <article><span>☀</span><h3>点击阳光 = 部署资源</h3><p>天空会掉落阳光，阳光花也会产出。先选植物卡片，再点草坪格子种植；选铲子后可以移除植物。</p></article>
-        <article><span>🌀</span><h3>智慧风暴 = 全屏大招</h3><p>智慧能量到 100 时会自动释放风暴，对所有错题怪造成大量伤害。答错不会结束游戏，认真看解析后继续答题。</p></article>
+      <span class="eyebrow">HOW TO PLAY</span><h2>三种玩法怎么玩？</h2>
+      <p class="how-intro">同一个年级、教材和课时，可以换三种完全不同的游戏。选择想了解的玩法，再点击“观看新手引导”一步步学习。</p>
+      <div class="how-modes">
+        <article class="how-mode defense-how" style="--hc:#58b97e">
+          <div class="how-mode-head"><span>🛡️</span><div><small>策略塔防</small><h3>花园塔防</h3></div></div>
+          <p>答对题发射智慧炮弹并赚取阳光；点击掉落阳光，先选植物卡再点草坪种植，守住房子击退 5 波错题怪。</p>
+          <ul><li>答对：炮弹 + 15 阳光 + 20 智慧</li><li>连对 3 题强化；能量满 100 释放全屏风暴</li><li>阳光花产阳光，算术射手攻击，坚果阻挡，星星法师溅射</li></ul>
+          <button class="how-guide-btn" id="guideDefenseBtn"><span>🦊</span> 观看花园塔防新手引导</button>
+        </article>
+        <article class="how-mode rocket-how" style="--hc:#ef7b5f">
+          <div class="how-mode-head"><span>🚀</span><div><small>限时竞速</small><h3>极速火箭赛</h3></div></div>
+          <p>70 秒内答对题目，让火箭沿着赛道冲过终点，抢在计时结束前完成比赛。</p>
+          <ul><li>答对前进 10%，答错后退 2%</li><li>连续答对 3 题触发超级冲刺，每次前进 13%</li><li>剩余时间越多、正确率越高，星星越多</li></ul>
+          <button class="how-guide-btn" id="guideRocketBtn"><span>🚀</span> 观看极速火箭赛新手引导</button>
+        </article>
+        <article class="how-mode bubble-how" style="--hc:#6d82e8">
+          <div class="how-mode-head"><span>🫧</span><div><small>反应挑战</small><h3>知识泡泡</h3></div></div>
+          <p>读右边题目，在左边四处漂浮的气泡里找到并戳破正确答案，完成 12 次命中。</p>
+          <ul><li>戳对 +100 分并换下一题，连续戳对额外 +30</li><li>戳错扣 2 秒并显示解析</li><li>50 秒内完成 12 次命中即可获胜</li></ul>
+          <button class="how-guide-btn" id="guideBubbleBtn"><span>🫧</span> 观看知识泡泡新手引导</button>
+        </article>
       </div>
-      <div class="how-actions"><button class="how-replay" id="howReplayBtn"><span>🦊</span> 观看互动新手引导</button><button class="how-ok" id="howOkBtn">知道了</button></div>
+      <div class="how-actions"><button class="how-ok" id="howOkBtn">知道了</button></div>
     </div>
   </div>
 

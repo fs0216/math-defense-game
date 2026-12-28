@@ -46,8 +46,9 @@
     if (current) current.runId++;
     current = null;
     $('#rocketResult').hidden = true; $('#bubbleResult').hidden = true;
+    var guide = $('#arcadeGuide'); if (guide) guide.hidden = true;
   }
-  function start(kind, unit, stage) {
+  function start(kind, unit, stage, withGuide) {
     stop();
     initAudio();
     $('#lobbyView').hidden = true; $('#battleView').hidden = true; $('#rocketView').hidden = true; $('#bubbleView').hidden = true;
@@ -59,6 +60,7 @@
       $('#rocketResult').hidden = true;
       rocketQuestion();
       rocketRender();
+      if (withGuide) openArcadeGuide();
     } else {
       $('#bubbleView').hidden = false;
       current = createBubble(unit, stage);
@@ -67,6 +69,7 @@
       $('#bubbleResult').hidden = true;
       bubbleQuestion();
       bubbleRender();
+      if (withGuide) openArcadeGuide();
     }
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
@@ -77,6 +80,7 @@
       kind: 'rocket', unit: unit, stage: stage, active: true, over: false, paused: false, runId: 1,
       duration: 70, timeLeft: 70, elapsed: 0, progress: 0, score: 0, combo: 0, maxCombo: 0,
       correct: 0, answered: 0, questionNo: 0, question: null, locked: false, nextAt: 0, finishAt: 0, pendingWin: false,
+      guideStep: -1, pausedByGuide: false,
     };
   }
   function rocketQuestion() {
@@ -90,7 +94,7 @@
     }).join('');
   }
   function rocketAnswer(index) {
-    if (!current || current.kind !== 'rocket' || !current.active || current.over || current.locked || !current.question) return;
+    if (!current || current.kind !== 'rocket' || !current.active || current.over || current.pausedByGuide || current.locked || !current.question) return;
     current.locked = true; current.answered++;
     var q = current.question, correct = index === q.correctIndex;
     $$('[data-rocket-option]', $('#rocketOptions')).forEach(function (btn, i) {
@@ -119,7 +123,7 @@
     rocketRender();
   }
   function rocketTick(dt) {
-    if (!current || current.kind !== 'rocket' || !current.active || current.over) return;
+    if (!current || current.kind !== 'rocket' || !current.active || current.over || current.pausedByGuide) return;
     current.elapsed += dt; current.timeLeft = Math.max(0, current.duration - current.elapsed);
     if (current.finishAt && current.elapsed >= current.finishAt) { rocketFinish(current.pendingWin); return; }
     if (current.timeLeft <= 0) { rocketFinish(false); return; }
@@ -165,6 +169,7 @@
       kind: 'bubble', unit: unit, stage: stage, active: true, over: false, runId: 1,
       duration: 50, timeLeft: 50, elapsed: 0, score: 0, combo: 0, maxCombo: 0, correct: 0, answered: 0,
       hits: 0, goal: 12, questionNo: 0, question: null, locked: false, nextAt: 0, finishAt: 0, pendingWin: false,
+      guideStep: -1, pausedByGuide: false,
     };
   }
   function bubbleQuestion() {
@@ -180,7 +185,7 @@
     }).join('');
   }
   function bubbleAnswer(button, index) {
-    if (!current || current.kind !== 'bubble' || !current.active || current.over || current.locked || !current.question) return;
+    if (!current || current.kind !== 'bubble' || !current.active || current.over || current.pausedByGuide || current.locked || !current.question) return;
     current.locked = true; current.answered++;
     var q = current.question, correct = index === q.correctIndex, feedback = $('#bubbleFeedback');
     feedback.hidden = false; feedback.className = 'game-feedback ' + (correct ? 'correct' : 'wrong');
@@ -203,7 +208,7 @@
     bubbleRender();
   }
   function bubbleTick(dt) {
-    if (!current || current.kind !== 'bubble' || !current.active || current.over) return;
+    if (!current || current.kind !== 'bubble' || !current.active || current.over || current.pausedByGuide) return;
     current.elapsed += dt; current.timeLeft = Math.max(0, current.timeLeft - dt);
     if (current.finishAt && current.elapsed >= current.finishAt) { bubbleFinish(current.pendingWin); return; }
     if (current.timeLeft <= 0) { bubbleFinish(false); return; }
@@ -238,6 +243,44 @@
   $('#bubbleBackBtn').addEventListener('click', backToLobby); $('#bubbleLobbyBtn').addEventListener('click', backToLobby);
   $('#bubbleAgainBtn').addEventListener('click', function () { if (current) start('bubble', current.unit, current.stage); });
   $('#bubbleSoundBtn').addEventListener('click', toggleSound);
+
+  var ARCADE_GUIDES = {
+    rocket: [
+      { icon: '🎯', title: '目标：70 秒冲过终点', text: '答对一题，火箭前进 10%。计时结束前让飞行进度达到 100%，就能赢下比赛。', demo: '<div class="demo-row"><div class="demo-box big">3 × 4 = 12</div><span class="demo-arrow">→</span><div class="demo-box big">🚀 +10%</div></div>' },
+      { icon: '🔥', title: '连续答对触发超级冲刺', text: '连续答对 3 题后，每次答对前进 13%；答错会后退 2% 并重新计算连对。', demo: '<div class="demo-row"><div class="demo-box">连对 3 题 🔥</div><span class="demo-arrow">→</span><div class="demo-box">🚀 超级冲刺 +13%</div></div>' },
+      { icon: '🏁', title: '答得越快，奖励越高', text: '成功冲线后，剩余时间和答题正确率都会影响得分与三星评价。', demo: '<div class="demo-row"><div class="demo-box">答对题目</div><span class="demo-arrow">+</span><div class="demo-box">剩余时间</div><span class="demo-arrow">=</span><div class="demo-box big">🏆 冲刺成功</div></div>' },
+    ],
+    bubble: [
+      { icon: '🔎', title: '先读题，找到正确答案', text: '看右边的数学题，先在心里算出答案，再观察左边漂浮的气泡。', demo: '<div class="demo-row"><div class="demo-box big">3 × 4 = ?</div><span class="demo-arrow">→</span><div class="demo-bubble good">12</div></div>' },
+      { icon: '🫧', title: '戳破正确答案气泡', text: '气泡会不断向上漂浮。点击写有正确答案的气泡，戳对得 100 分并换下一题。', demo: '<div class="demo-row"><div class="demo-bubble">7</div><div class="demo-bubble good">12</div><div class="demo-bubble">9</div></div>' },
+      { icon: '⚡', title: '完成 12 次命中', text: '戳错会扣 2 秒；连续戳对有额外 30 分，50 秒内完成 12 次命中即可获胜。', demo: '<div class="demo-row"><div class="demo-box big">🫧 × 12</div><span class="demo-arrow">→</span><div class="demo-box big">🏆 挑战成功</div></div>' },
+    ],
+  };
+  function openArcadeGuide() {
+    if (!current) return;
+    current.guideStep = 0; current.pausedByGuide = true;
+    $('#arcadeGuide').hidden = false; renderArcadeGuide();
+  }
+  function renderArcadeGuide() {
+    if (!current) return;
+    var guides = ARCADE_GUIDES[current.kind], step = current.guideStep, data = guides[step];
+    $('#arcadeGuideIcon').textContent = data.icon;
+    $('#arcadeGuideStep').textContent = (current.kind === 'rocket' ? '极速火箭赛' : '知识泡泡') + '新手引导 · ' + (step + 1) + ' / ' + guides.length;
+    $('#arcadeGuideTitle').textContent = data.title; $('#arcadeGuideText').textContent = data.text; $('#arcadeGuideDemo').innerHTML = data.demo;
+    $('#arcadeGuideDots').innerHTML = guides.map(function (_, index) { return '<i class="' + (index === step ? 'on' : '') + '"></i>'; }).join('');
+    $('#arcadeGuideNextText').textContent = step === guides.length - 1 ? '开始挑战' : '下一步';
+  }
+  function closeArcadeGuide() {
+    if (!current) return;
+    current.guideStep = -1; current.pausedByGuide = false; $('#arcadeGuide').hidden = true; lastFrame = performance.now();
+  }
+  $('#arcadeGuideNext').addEventListener('click', function () {
+    if (!current) return;
+    var total = ARCADE_GUIDES[current.kind].length;
+    if (current.guideStep >= total - 1) closeArcadeGuide();
+    else { current.guideStep++; renderArcadeGuide(); }
+  });
+  $('#arcadeGuideSkip').addEventListener('click', closeArcadeGuide);
 
   function toggleSound() {
     soundOn = !soundOn; arcadeStore.sound = soundOn; saveStore();

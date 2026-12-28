@@ -151,7 +151,44 @@
   function sfxAlert() { tone(310, 0.14, 'sawtooth', 0.025); tone(240, 0.18, 'sawtooth', 0.023, 0.13); }
 
   // ===== Lobby =====
+  var MODE_THEMES = {
+    defense: {
+      art: 'mode-defense', cta: '立即开始花园塔防',
+      title: '答对数学题，<br><em>种出植物守住花园！</em>',
+      desc: '阳光会掉落，错题怪会一波波靠近。把数学题变成智慧炮弹，种下算术射手、阳光花、坚果卫士和星星法师，守住 5 波进攻。',
+      features: ['⚔ 答题即攻击', '🌱 4 种植物', '👾 4 种错题怪', '🏆 5 波关卡'],
+      steps: [['看题作答', '答对发射智慧炮弹并增加阳光，连续答对伤害更高。'], ['收集阳光', '点击掉落的阳光，在草坪格子里种下喜欢的植物。'], ['守住 5 波', '植物会自动战斗，数学答题会触发炮弹和全屏智慧风暴。']],
+    },
+    rocket: {
+      art: 'mode-rocket', cta: '立即开始极速火箭赛',
+      title: '答对数学题，<br><em>驾驶火箭冲向终点！</em>',
+      desc: '70 秒限时竞速！每答对一题，火箭前进 10%；连续答对 3 题触发超级冲刺，答错会后退 2%，和慢吞吞号比比谁更快。',
+      features: ['🚀 70 秒竞速', '⚡ 答题加速', '🔥 3 连超级冲刺', '🏁 冲向终点'],
+      steps: [['快速读题', '在 70 秒内尽可能多地答对题目，每答对一题火箭前进 10%。'], ['保持连对', '连续答对 3 题触发超级冲刺，每次前进 13%；答错后退 2%。'], ['冲过终点', '答得越快，剩余时间越多，三星评价和奖励分数越高。']],
+    },
+    bubble: {
+      art: 'mode-bubble', cta: '立即开始知识泡泡',
+      title: '看清数学题，<br><em>戳破正确答案泡泡！</em>',
+      desc: '四个答案藏在四处漂浮的气泡里。读题、心算、找准气泡快速戳破，连续答对可获得额外分数，在 50 秒内完成 12 次命中。',
+      features: ['🫧 漂浮气泡', '👆 点击作答', '🔥 连击奖励', '⏱ 50 秒挑战'],
+      steps: [['读题心算', '先看右边题目，在心里算出正确答案。'], ['找对泡泡', '在左边漂浮的气泡里找到正确答案，并点击戳破它。'], ['连续命中', '戳对前进并得分；戳错扣 2 秒，完成 12 次命中获胜。']],
+    },
+  };
+  function renderModeTheme() {
+    var theme = MODE_THEMES[store.mode] || MODE_THEMES.defense;
+    var main = $('#lobbyView > main'), modeSection = $('.mode-section'), hero = $('.hero');
+    if (main && hero && modeSection && hero.nextElementSibling !== modeSection) main.insertBefore(modeSection, hero.nextSibling);
+    $('#heroTitle').innerHTML = theme.title;
+    $('#heroDesc').textContent = theme.desc;
+    $('#quickStartText').textContent = theme.cta;
+    $('#heroFeatures').innerHTML = theme.features.map(function (text) { return '<span>' + text + '</span>'; }).join('');
+    $('#heroStage').className = 'hero-stage ' + theme.art;
+    $('#howStrip').innerHTML = theme.steps.map(function (step, index) {
+      return '<article><span class="how-num">' + (index + 1) + '</span><div><b>' + step[0] + '</b><small>' + step[1] + '</small></div></article>';
+    }).join('');
+  }
   function renderLobby() {
+    renderModeTheme();
     var html = '';
     var best = 0, clears = 0;
     var meta = GRADE_META[store.grade] || GRADE_META[2];
@@ -377,17 +414,22 @@
     $('#rocketView').hidden = true; $('#bubbleView').hidden = true;
     startBattle(unit, stage, true);
   }
-  $('#replayTutorialBtn').addEventListener('click', function () {
-    var unit = units.find(function (u) { return u.id === selectedUnitId; }) || units[0];
-    var stage = unit.stages.find(function (s) { return s.id === selectedStageId; }) || unit.stages[0];
-    replayTutorial(unit, stage);
-  });
-  $('#howReplayBtn').addEventListener('click', function () {
+  $('#guideDefenseBtn').addEventListener('click', function () {
     if (game && game.unit && game.stage && !$('#battleView').hidden) replayTutorial(game.unit, game.stage);
     else {
       var unit = units.find(function (u) { return u.id === selectedUnitId; }) || units[0];
       replayTutorial(unit, unit.stages.find(function (s) { return s.id === selectedStageId; }) || unit.stages[0]);
     }
+  });
+  $('#guideRocketBtn').addEventListener('click', function () {
+    closeHow();
+    var selection = window.MathDefenseAPI.getSelection();
+    if (window.MathArcadeGames) window.MathArcadeGames.start('rocket', selection.unit, selection.stage, true);
+  });
+  $('#guideBubbleBtn').addEventListener('click', function () {
+    closeHow();
+    var selection = window.MathDefenseAPI.getSelection();
+    if (window.MathArcadeGames) window.MathArcadeGames.start('bubble', selection.unit, selection.stage, true);
   });
   $('#battleHelpBtn').addEventListener('click', openHow);
 
@@ -610,7 +652,7 @@
     $('#battleSoundBtn').classList.toggle('muted', !soundOn);
     $$('.result-stars span').forEach(function (s) { s.classList.remove('on'); });
     $('#pauseOverlay').hidden = true; $('#pauseBtn').textContent = 'Ⅱ';
-    if (!store.tutorialDone || forceTutorial) {
+    if (forceTutorial) {
       game.queue = game.waves[0].slice();
       var def = ENEMIES.basic;
       game.enemies.push({
