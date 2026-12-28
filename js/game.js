@@ -35,7 +35,7 @@
   };
 
   function defaultStore() {
-    return { sound: true, grade: 2, semester: 1, textbook: 'pep', selectedUnit: 'g2a_u1', selectedStage: 'g2a_u1_s1', records: {} };
+    return { sound: true, grade: 2, semester: 1, textbook: 'pep', selectedUnit: 'g2a_u1', selectedStage: 'g2a_u1_s1', records: {}, tutorialDone: false };
   }
   function loadStore() {
     try {
@@ -48,7 +48,7 @@
       var textbook = TEXTBOOKS.some(function (b) { return b.id === parsed.textbook; }) ? parsed.textbook : 'pep';
       return {
         sound: parsed.sound !== false, grade: grade, semester: semester, textbook: textbook,
-        selectedUnit: parsed.selectedUnit || null, selectedStage: parsed.selectedStage || null, records: parsed.records || {},
+        selectedUnit: parsed.selectedUnit || null, selectedStage: parsed.selectedStage || null, records: parsed.records || {}, tutorialDone: Boolean(parsed.tutorialDone),
       };
     } catch (e) { return defaultStore(); }
   }
@@ -68,6 +68,8 @@
   var hudAccumulator = 0;
   var entityId = 0;
   var tipTimer = null;
+  var tutorialStep = -1;
+  var tutorialTimer = null;
 
   function saveStore() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(store)); } catch (e) { /* ignore */ }
@@ -230,6 +232,133 @@
   $('#howModal').addEventListener('mousedown', function (event) { if (event.target === $('#howModal')) closeHow(); });
   $('#lobbyHome').addEventListener('click', function (event) { event.preventDefault(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
 
+  // ===== First-battle tutorial =====
+  function clearTutorialMarks() {
+    $$('.tutorial-pulse').forEach(function (el) { el.classList.remove('tutorial-pulse'); });
+    $('#tutorialPointer').hidden = true;
+    $('#tutorialGuide').classList.remove('welcome');
+  }
+  function pointToElement(el, text) {
+    if (!el) return;
+    var rect = el.getBoundingClientRect();
+    var pointer = $('#tutorialPointer');
+    pointer.style.left = (rect.left + rect.width / 2) + 'px';
+    pointer.style.top = Math.max(80, rect.top + Math.min(rect.height / 2, 85)) + 'px';
+    $('#tutorialPointerText').textContent = text;
+    pointer.hidden = false;
+  }
+  function pointToWorld(x, y, text) {
+    var rect = canvas.getBoundingClientRect();
+    var pointer = $('#tutorialPointer');
+    pointer.style.left = (rect.left + x / 960 * rect.width) + 'px';
+    pointer.style.top = (rect.top + y / 560 * rect.height) + 'px';
+    $('#tutorialPointerText').textContent = text;
+    pointer.hidden = false;
+  }
+  function resetTutorialQuestion() {
+    questionLocked = false;
+    $('#gameFeedback').hidden = true;
+    $$('.game-option', $('#gameOptions')).forEach(function (btn) {
+      btn.disabled = false; btn.classList.remove('correct', 'wrong', 'dimmed');
+    });
+  }
+  function setTutorialQuestion() {
+    var options = ['12', '7', '9', '10'];
+    currentQuestion = {
+      question: { prompt: '3 × 4 = （　）', answer: '12', explanation: '3 × 4 表示 4 个 3 相加，根据乘法口诀“三四十二”，答案是 12。' },
+      options: options, correctIndex: 0, number: ++questionSerial,
+    };
+    $('#gameQuestionText').textContent = '3 × 4 = （　）';
+    $('#questionSkill').textContent = '引导练习 · 表内乘法';
+    $('#questionNumber').textContent = '引导题';
+    $('#gameFeedback').hidden = true;
+    $('#gameOptions').innerHTML = options.map(function (opt, idx) {
+      return '<button class="game-option" data-option="' + idx + '"><i>' + CHOICE_KEYS[idx] + '</i><span>' + opt + '</span></button>';
+    }).join('');
+    questionLocked = false;
+  }
+  function setTutorialStep(step) {
+    tutorialStep = step; clearTimeout(tutorialTimer);
+    if (!game) return;
+    clearTutorialMarks();
+    var guide = $('#tutorialGuide'), next = $('#tutorialNextBtn'), rule = $('#tutorialRule');
+    guide.hidden = false; guide.classList.toggle('welcome', step === 0);
+    $('#tutorialStepLabel').textContent = '新手引导 · ' + Math.min(5, step + 1) + ' / 5';
+    if (step === 0) {
+      $('#tutorialTitle').textContent = '保卫花园，只要记住三件事';
+      $('#tutorialText').textContent = '错题怪会从右边靠近房子；你在右边答对数学题，就能发射智慧炮弹并赚取阳光。跟着小星老师亲手试一遍，马上就会玩！';
+      $('#tutorialNextText').textContent = '开始学习'; next.hidden = false; rule.hidden = false;
+      $('#tutorialSkipBtn').hidden = false;
+      game.tutorialTargetCell = null;
+    } else if (step === 1) {
+      $('#tutorialTitle').textContent = '第 1 步：答对题，发射智慧炮弹！';
+      $('#tutorialText').textContent = '看右边“数学充能台”里的题目：3 × 4 等于多少？点击正确的选项。答对后，智慧炮弹会自动攻击草坪上的错题怪。';
+      next.hidden = true; rule.hidden = true; $('#tutorialSkipBtn').hidden = false;
+      $('#mathConsole').classList.add('tutorial-pulse');
+      pointToElement($('#mathConsole'), '点击正确答案 12');
+      game.tutorialTargetCell = null;
+      resetTutorialQuestion();
+    } else if (step === 2) {
+      $('#tutorialTitle').textContent = '第 2 步：点击发光的阳光';
+      $('#tutorialText').textContent = '答对题会获得阳光；草坪上也会掉落发光的太阳。点击刚刚出现的阳光，收集 25 阳光。';
+      next.hidden = true; rule.hidden = true;
+      game.suns = [{ x: 520, y: 300, startY: 300, targetY: 300, value: 25, age: 0, floating: true, speed: 0, tutorial: true }];
+      pointToWorld(520, 300, '点击阳光 +25');
+      game.tutorialTargetCell = null;
+    } else if (step === 3) {
+      $('#tutorialTitle').textContent = '第 3 步：种下阳光花';
+      $('#tutorialText').textContent = '先点击下方发光的【阳光花】卡片，再点击草坪上闪烁的格子。阳光花会不断生产阳光。';
+      next.hidden = true; rule.hidden = true;
+      game.tutorialTargetCell = { row: 2, col: 1 };
+      var sunCard = $('.seed-card[data-seed="sunflower"]'); sunCard.classList.add('tutorial-pulse');
+      pointToElement(sunCard, '先点阳光花卡片');
+      game.selectedSeed = null; game.shovel = false;
+    } else if (step === 4) {
+      $('#tutorialTitle').textContent = '第 4 步：种下算术射手';
+      $('#tutorialText').textContent = '点击发光的【算术射手】卡片，再点击第 2 行闪烁的格子。它会自动攻击同一行的错题怪，帮你守住花园。';
+      next.hidden = true; rule.hidden = true;
+      game.tutorialTargetCell = { row: 2, col: 2 };
+      var peaCard = $('.seed-card[data-seed="pea"]'); peaCard.classList.add('tutorial-pulse');
+      pointToElement(peaCard, '点算术射手卡片');
+      game.selectedSeed = null; game.shovel = false;
+    } else {
+      $('#tutorialTitle').textContent = '太棒了，你已经学会基本操作！';
+      $('#tutorialText').textContent = '记住循环：答对题 → 发射炮弹并赚阳光 → 收集阳光 → 种更多植物 → 守住 5 波。智慧能量满 100 还会自动释放全屏风暴！';
+      $('#tutorialNextText').textContent = '开始正式战斗'; next.hidden = false; rule.hidden = false;
+      $('#tutorialSkipBtn').hidden = true;
+      game.tutorialTargetCell = null;
+    }
+    updateHUD(); updateSeedBank(); renderScene(performance.now());
+  }
+  function finishTutorial(skipped) {
+    clearTimeout(tutorialTimer); clearTutorialMarks();
+    $('#tutorialGuide').hidden = true; tutorialStep = -1;
+    if (!game) return;
+    game.tutorialTargetCell = null;
+    var dummy = game.enemies.find(function (enemy) { return enemy.tutorial; });
+    if (skipped) {
+      if (dummy) dummy.dead = true;
+      game.enemies = game.enemies.filter(function (enemy) { return !enemy.dead; });
+      startWave(0);
+    } else {
+      if (dummy) dummy.tutorial = false;
+      if (game.queue.length) game.queue.shift();
+      showWaveBanner('第 1 波来袭', '答对题发射炮弹，守住花园！'); sfxAlert();
+    }
+    store.tutorialDone = true; saveStore();
+    game.selectedSeed = skipped ? 'sunflower' : 'pea'; game.shovel = false;
+    updateHUD(); updateSeedBank(); newMathQuestion();
+    $('#canvasTip').textContent = '目标：答对题 → 收集阳光 → 种植物 → 守住 5 波';
+    $('#canvasTip').style.opacity = '1';
+    clearTimeout(tipTimer); tipTimer = setTimeout(function () { $('#canvasTip').style.opacity = '0'; }, 9000);
+    toast('引导完成！点击下方植物卡片，再点草坪格子就能种植', 'success');
+  }
+  $('#tutorialNextBtn').addEventListener('click', function () {
+    if (tutorialStep === 0) setTutorialStep(1);
+    else if (tutorialStep === 5) finishTutorial(false);
+  });
+  $('#tutorialSkipBtn').addEventListener('click', function () { finishTutorial(true); });
+
   // ===== Seed bank =====
   function buildSeedBank() {
     $('#seedBank').innerHTML = SEED_ORDER.map(function (id) {
@@ -241,6 +370,14 @@
       var card = event.target.closest('[data-seed]'); if (!card || !game || !game.active) return;
       if (card.disabled) return;
       game.selectedSeed = card.dataset.seed; game.shovel = false; tone(430, 0.06, 'sine', 0.025); updateSeedBank();
+      if (tutorialStep === 3 || tutorialStep === 4) {
+        var target = tutorialStep === 3 ? { row: 2, col: 1 } : { row: 2, col: 2 };
+        clearTutorialMarks();
+        pointToWorld(cellX(target.col), cellY(target.row), '再点击这个闪烁格子');
+        $('#tutorialText').textContent = tutorialStep === 3
+          ? '很好！现在点击草坪上闪烁的格子，种下阳光花。'
+          : '很好！现在点击第 2 行闪烁的格子，种下算术射手。';
+      }
     });
     $('#shovelBtn').addEventListener('click', function () {
       if (!game || !game.active) return;
@@ -251,7 +388,8 @@
     if (!game) return;
     $$('.seed-card', $('#seedBank')).forEach(function (card) {
       var id = card.dataset.seed, def = PLANTS[id], cd = game.cooldowns[id] || 0;
-      var unavailable = cd > 0 || game.sun < def.cost || !game.active || game.over;
+      var tutorialAllowed = tutorialStep < 0 || (tutorialStep === 3 && id === 'sunflower') || (tutorialStep === 4 && id === 'pea');
+      var unavailable = cd > 0 || game.sun < def.cost || !game.active || game.over || !tutorialAllowed;
       card.disabled = unavailable;
       card.classList.toggle('selected', game.selectedSeed === id && !game.shovel);
       $('.seed-cd', card).style.setProperty('--cd', Math.max(0, Math.min(100, cd / def.cooldown * 100)) + '%');
@@ -303,6 +441,7 @@
   }
   function newMathQuestion() {
     if (!game || !game.active || game.over) return;
+    if (tutorialStep >= 0 && tutorialStep < 5) return;
     clearTimeout(questionTimer);
     questionLocked = false;
     var q = generateGameQuestion(game.stage);
@@ -324,6 +463,7 @@
     if (!game || !game.active || game.over || game.paused || questionLocked || !currentQuestion) return;
     questionLocked = true;
     clearTimeout(questionTimer);
+    var tutorialAnswer = tutorialStep === 1;
     var correct = index === currentQuestion.correctIndex;
     var buttons = $$('.game-option', $('#gameOptions'));
     buttons.forEach(function (btn, i) {
@@ -332,12 +472,14 @@
       else if (i === index) btn.classList.add('wrong');
       else btn.classList.add('dimmed');
     });
-    game.stats.answered++;
+    if (!tutorialAnswer) game.stats.answered++;
     var feedback = $('#gameFeedback');
     feedback.hidden = false;
     feedback.className = 'game-feedback ' + (correct ? 'correct' : 'wrong');
     if (correct) {
-      game.stats.correct++; game.stats.streak++; game.stats.maxStreak = Math.max(game.stats.maxStreak, game.stats.streak);
+      if (!tutorialAnswer) {
+        game.stats.correct++; game.stats.streak++; game.stats.maxStreak = Math.max(game.stats.maxStreak, game.stats.streak);
+      }
       game.score += 100; game.sun += 15; game.wisdom = Math.min(100, game.wisdom + 20);
       var damage = 38 + (game.stats.streak >= 3 ? 12 : 0);
       var hit = fireSuperShot(damage);
@@ -346,13 +488,22 @@
       addFloat(480, 75, '+15 ☀  智慧 +20', '#ffe06b', 26);
       if (game.wisdom >= 100) releaseWisdomStorm();
       sfxCorrect();
-      questionTimer = setTimeout(function () { if (game && game.active && !game.over) newMathQuestion(); }, 950);
+      if (game.tutorialStep === 1 || tutorialStep === 1) {
+        questionTimer = setTimeout(function () { if (game && game.active && !game.over) setTutorialStep(2); }, 1100);
+      } else {
+        questionTimer = setTimeout(function () { if (game && game.active && !game.over) newMathQuestion(); }, 950);
+      }
     } else {
-      game.stats.streak = 0;
+      if (!tutorialAnswer) game.stats.streak = 0;
       $('#gameFeedbackTitle').textContent = '正确答案是：' + currentQuestion.question.answer;
       $('#gameFeedbackText').textContent = currentQuestion.question.explanation;
       sfxWrong();
-      questionTimer = setTimeout(function () { if (game && game.active && !game.over) newMathQuestion(); }, 2500);
+      if (tutorialStep === 1) {
+        $('#gameFeedbackTitle').textContent = '再想一想：3 × 4 等于 12';
+        questionTimer = setTimeout(resetTutorialQuestion, 1500);
+      } else {
+        questionTimer = setTimeout(function () { if (game && game.active && !game.over) newMathQuestion(); }, 2500);
+      }
     }
     updateHUD();
   }
@@ -413,8 +564,10 @@
       kills: 0, plants: [], enemies: [], projectiles: [], suns: [], particles: [], beams: [],
       cooldowns: { sunflower: 0, pea: 0, wall: 0, star: 0 }, selectedSeed: 'sunflower', shovel: false,
       skySunTimer: 3.5, shake: 0, storm: 0, flash: 0, hpMul: hard ? 1.2 : 1, speedMul: hard ? 1.1 : 1,
+      tutorialTargetCell: null,
     };
     questionSerial = 0; currentQuestion = null; questionLocked = false;
+    clearTimeout(tutorialTimer); tutorialStep = -1; clearTutorialMarks(); $('#tutorialGuide').hidden = true;
     $('#lobbyView').hidden = true; $('#battleView').hidden = false; $('#battleResult').hidden = true;
     $('#battleUnitIcon').textContent = unit.icon;
     $('#battleUnitLabel').textContent = getUnitLabel(unit) + ' · ' + unit.title + (hard ? ' · 挑战模式' : '');
@@ -422,10 +575,22 @@
     $('#battleSoundBtn').classList.toggle('muted', !soundOn);
     $$('.result-stars span').forEach(function (s) { s.classList.remove('on'); });
     $('#pauseOverlay').hidden = true; $('#pauseBtn').textContent = 'Ⅱ';
-    $('#canvasTip').style.opacity = '1'; $('#canvasTip').textContent = '先选下方的植物卡片，再点击草坪格子种植';
-    clearTimeout(tipTimer); tipTimer = setTimeout(function () { $('#canvasTip').style.opacity = '0'; }, 6500);
-    startWave(0);
-    updateHUD(); updateSeedBank(); newMathQuestion();
+    if (!store.tutorialDone) {
+      game.queue = game.waves[0].slice();
+      var def = ENEMIES.basic;
+      game.enemies.push({
+        id: ++entityId, type: 'basic', row: 2, x: 690, y: cellY(2) + 2,
+        hp: def.hp, maxHp: def.hp, speed: def.speed, damage: def.damage, size: def.size,
+        dead: false, hitFlash: 0, eating: false, bob: 1.2, tutorial: true,
+      });
+      $('#canvasTip').style.opacity = '0';
+      setTutorialQuestion(); updateHUD(); updateSeedBank(); setTutorialStep(0);
+    } else {
+      $('#canvasTip').style.opacity = '1'; $('#canvasTip').textContent = '先选下方的植物卡片，再点击草坪格子种植';
+      clearTimeout(tipTimer); tipTimer = setTimeout(function () { $('#canvasTip').style.opacity = '0'; }, 6500);
+      startWave(0);
+      updateHUD(); updateSeedBank(); newMathQuestion();
+    }
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
   function startWave(index) {
@@ -460,6 +625,9 @@
     game.sun += sun.value; game.score += 10; sun.collected = true;
     addFloat(sun.x, sun.y - 12, '+' + sun.value + ' 阳光', '#ffe46f', 22);
     burst(sun.x, sun.y, '#ffd64f', 8); sfxCollect(); updateHUD(); updateSeedBank();
+    if (tutorialStep === 2 && sun.tutorial) {
+      tutorialTimer = setTimeout(function () { if (game && game.active) setTutorialStep(3); }, 420);
+    }
   }
   function addFloat(x, y, text, color, size) {
     if (!game) return;
@@ -490,6 +658,11 @@
   // ===== Engine update =====
   function updateGame(dt) {
     if (!game || !game.active || game.paused || game.over) return;
+    if (tutorialStep >= 0) {
+      updateParticles(dt); updateBeams(dt);
+      if (game.shake > 0) game.shake = Math.max(0, game.shake - dt);
+      return;
+    }
     game.time += dt;
     $('#battleTimer').textContent = formatTime(game.time);
     Object.keys(game.cooldowns).forEach(function (key) { game.cooldowns[key] = Math.max(0, game.cooldowns[key] - dt); });
@@ -837,7 +1010,21 @@
     ctx.restore();
   }
   function drawPlacementPreview() {
-    if (!game || !game.active || game.paused || game.hoverCell < 0) return;
+    if (!game || !game.active || game.paused) return;
+    if (game.tutorialTargetCell) {
+      var target = game.tutorialTargetCell, pulse = 0.5 + 0.5 * Math.sin(performance.now() / 180);
+      var tx = LAWN.x + target.col * LAWN.cw, ty = LAWN.y + target.row * LAWN.ch;
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 224, 95, ' + (0.18 + pulse * 0.14) + ')';
+      ctx.fillRect(tx + 5, ty + 5, LAWN.cw - 10, LAWN.ch - 10);
+      ctx.strokeStyle = '#fff4a6'; ctx.lineWidth = 5 + pulse * 2; ctx.setLineDash([10, 7]);
+      ctx.strokeRect(tx + 5, ty + 5, LAWN.cw - 10, LAWN.ch - 10);
+      ctx.setLineDash([]); ctx.fillStyle = '#fff8c4'; ctx.font = '900 24px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('＋', tx + LAWN.cw / 2, ty + LAWN.ch / 2);
+      ctx.restore();
+      return;
+    }
+    if (game.hoverCell < 0 || tutorialStep >= 0) return;
     var row = Math.floor(game.hoverCell / COLS), col = game.hoverCell % COLS;
     ctx.save(); ctx.strokeStyle = game.shovel ? '#ffb14e' : '#fff2a0'; ctx.lineWidth = 4; ctx.setLineDash([8, 6]); ctx.strokeRect(LAWN.x + col * LAWN.cw + 4, LAWN.y + row * LAWN.ch + 4, LAWN.cw - 8, LAWN.ch - 8); ctx.restore();
   }
@@ -867,6 +1054,9 @@
     var cell = cellAtPoint(pos); if (cell < 0) return;
     var col = cell % COLS, row = Math.floor(cell / COLS);
     var existing = game.plants.find(function (p) { return p.row === row && p.col === col; });
+    if ((tutorialStep === 3 || tutorialStep === 4) && !game.selectedSeed) {
+      toast('先点击小星老师指着的植物卡片，再点击闪烁的格子'); return;
+    }
     if (game.shovel) {
       if (existing) {
         existing.hp = 0; burst(existing.x, existing.y, '#d5b57a', 10, 75); addFloat(existing.x, existing.y - 25, '已铲除', '#fff1c2', 16); tone(260, 0.08, 'sine', 0.03);
@@ -875,6 +1065,8 @@
     }
     if (!game.selectedSeed) { toast('请先选择一张植物卡片'); return; }
     var type = game.selectedSeed, def = PLANTS[type], cd = game.cooldowns[type] || 0;
+    if (tutorialStep === 3 && (type !== 'sunflower' || row !== 2 || col !== 1)) { toast('这一步请把阳光花种在第 2 行闪烁的格子里'); return; }
+    if (tutorialStep === 4 && (type !== 'pea' || row !== 2 || col !== 2)) { toast('这一步请把算术射手种在第 2 行闪烁的格子里'); return; }
     if (existing) { toast('这个格子里已经有植物了'); return; }
     if (cd > 0) { toast('这张植物卡还在冷却中'); return; }
     if (game.sun < def.cost) { toast('阳光不足，先答对题目或收集阳光'); tone(180, 0.1, 'triangle', 0.03); return; }
@@ -882,11 +1074,14 @@
     game.plants.push(plant); game.sun -= def.cost; game.cooldowns[type] = def.cooldown; game.score += 5;
     burst(plant.x, plant.y + 18, '#b9ef77', 8, 65); addFloat(plant.x, plant.y - 45, def.name + '就位', '#fff6bb', 17); sfxPlant();
     $('#canvasTip').style.opacity = '0'; updateHUD(); updateSeedBank();
+    if (tutorialStep === 3) setTutorialStep(4);
+    else if (tutorialStep === 4) setTutorialStep(5);
   });
 
   // ===== Pause / navigation / result =====
   function togglePause(force) {
     if (!game || !game.active || game.over) return;
+    if (tutorialStep >= 0) { toast('先跟着引导完成基本操作，马上就可以开始战斗'); return; }
     game.paused = typeof force === 'boolean' ? force : !game.paused;
     $('#pauseOverlay').hidden = !game.paused; $('#pauseBtn').textContent = game.paused ? '▶' : 'Ⅱ';
   }
@@ -897,7 +1092,8 @@
     if (soundOn) { initAudio(); tone(520, 0.08, 'sine', 0.03); } toast(soundOn ? '音效已开启' : '音效已关闭');
   });
   function leaveBattle() {
-    clearTimeout(questionTimer); clearTimeout(tipTimer);
+    clearTimeout(questionTimer); clearTimeout(tipTimer); clearTimeout(tutorialTimer);
+    clearTutorialMarks(); $('#tutorialGuide').hidden = true; tutorialStep = -1;
     if (game) game.active = false;
     $('#battleView').hidden = true; $('#lobbyView').hidden = false; $('#battleResult').hidden = true; $('#pauseOverlay').hidden = true;
     renderLobby(); window.scrollTo({ top: 0, behavior: 'auto' });
