@@ -8,6 +8,13 @@
   var STORAGE_KEY = 'math-defense-v1';
   var TEXTBOOKS = curriculum.TEXTBOOKS;
   var GRADE_META = curriculum.GRADE_META;
+  var SUBJECT_CONFIG = {
+    math: { name: '数学', enabled: true, howLabel: '数学怎么玩', practiceLabel: '数学章节练习' },
+    chinese: { name: '语文', enabled: false, howLabel: '语文怎么玩', practiceLabel: '语文章节练习' },
+    english: { name: '英语', enabled: false, howLabel: '英语怎么玩', practiceLabel: '英语章节练习' },
+  };
+  var requestedSubject = new URLSearchParams(location.search).get('subject');
+  var activeSubject = SUBJECT_CONFIG[requestedSubject] && SUBJECT_CONFIG[requestedSubject].enabled ? requestedSubject : 'math';
   var FLAT_COLORS = ['#4b9fe0', '#ff8b61', '#54bda0', '#8a78e6', '#ef7394', '#e9a637', '#39a9c5', '#7aae4e', '#d27c55'];
   var UNIT_LABELS = {
     g2a_u1: '第一单元', g2a_u2: '第二单元', g2a_u3: '第三单元',
@@ -189,18 +196,14 @@
   }
   function renderLobby() {
     renderModeTheme();
+    var subject = SUBJECT_CONFIG[activeSubject];
+    $('#howBtn').textContent = subject.howLabel;
+    $('#practiceModeLink').innerHTML = '<span>📘</span> ' + subject.practiceLabel;
     var html = '';
     var best = 0, clears = 0;
-    var meta = GRADE_META[store.grade] || GRADE_META[2];
-    var book = TEXTBOOKS.find(function (b) { return b.id === store.textbook; }) || TEXTBOOKS[0];
     var isStructured = Boolean(curriculum.getUnits(store.grade, store.semester, store.textbook));
-    $('#defenseGradeSelect').value = String(store.grade);
-    $('#defenseSemesterSelect').value = String(store.semester);
     $('#heroGradeSelect').value = String(store.grade);
     $('#heroSemesterSelect').value = String(store.semester);
-    $('#defenseTextbookSelect').innerHTML = TEXTBOOKS.map(function (b) {
-      return '<option value="' + b.id + '"' + (b.id === store.textbook ? ' selected' : '') + '>' + b.label + '</option>';
-    }).join('');
     $('#heroTextbookSelect').innerHTML = TEXTBOOKS.map(function (b) {
       return '<option value="' + b.id + '"' + (b.id === store.textbook ? ' selected' : '') + '>' + b.label + '</option>';
     }).join('');
@@ -267,9 +270,6 @@
     store.selectedUnit = null; store.selectedStage = null;
     refreshUnits(); renderLobby(); tone(460, 0.07, 'sine', 0.025);
   }
-  $('#defenseGradeSelect').addEventListener('change', function () { applyScope($('#defenseGradeSelect').value, $('#defenseSemesterSelect').value, $('#defenseTextbookSelect').value); });
-  $('#defenseSemesterSelect').addEventListener('change', function () { applyScope($('#defenseGradeSelect').value, $('#defenseSemesterSelect').value, $('#defenseTextbookSelect').value); });
-  $('#defenseTextbookSelect').addEventListener('change', function () { applyScope($('#defenseGradeSelect').value, $('#defenseSemesterSelect').value, $('#defenseTextbookSelect').value); });
   $('#heroGradeSelect').addEventListener('change', function () { applyScope($('#heroGradeSelect').value, $('#heroSemesterSelect').value, $('#heroTextbookSelect').value); });
   $('#heroSemesterSelect').addEventListener('change', function () { applyScope($('#heroGradeSelect').value, $('#heroSemesterSelect').value, $('#heroTextbookSelect').value); });
   $('#heroTextbookSelect').addEventListener('change', function () { applyScope($('#heroGradeSelect').value, $('#heroSemesterSelect').value, $('#heroTextbookSelect').value); });

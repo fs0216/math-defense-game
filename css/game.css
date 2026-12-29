@@ -45,6 +45,12 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 4px solid
 .game-brand b { display: block; font-size: 20px; font-weight: 900; line-height: 1.1; letter-spacing: .015em; color: #173c5c; }
 .game-brand small { display: block; margin-top: 4px; color: #82a0b7; font-size: 8px; font-weight: 800; letter-spacing: .15em; }
 .lobby-nav { display: flex; align-items: center; gap: 8px; }
+.subject-nav { display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 15px; background: #edf5fa; border: 1px solid #d9e8f2; box-shadow: inset 0 1px 3px rgba(37, 87, 122, .05); }
+.subject-tab { position: relative; height: 36px; padding: 0 12px 0 8px; border: 0; border-radius: 11px; background: transparent; color: #6e899f; display: inline-flex; align-items: center; gap: 6px; font-size: 10px; transition: .18s; }
+.subject-tab > span { width: 23px; height: 23px; display: grid; place-items: center; border-radius: 8px; background: rgba(87, 132, 166, .1); font-size: 9px; font-weight: 900; }
+.subject-tab b { font-size: 10px; font-weight: 900; } .subject-tab em { margin-left: 2px; padding: 2px 4px; border-radius: 5px; background: #dde9f1; color: #8aa2b5; font-size: 6px; font-style: normal; font-weight: 800; }
+.subject-tab.active { background: #fff; color: #1f6eaa; box-shadow: 0 4px 11px rgba(34, 92, 132, .13); } .subject-tab.active > span { background: linear-gradient(145deg, #55afe9, #2f87cb); color: #fff; }
+.subject-tab:disabled { cursor: default; opacity: .78; }
 .nav-ghost, .nav-practice { height: 40px; border-radius: 12px; padding: 0 14px; display: inline-flex; align-items: center; gap: 6px; font-size: 10px; font-weight: 800; text-decoration: none; }
 .nav-ghost { border: 1px solid var(--line); background: #fff; color: #57758e; }
 .nav-practice { background: #e8f5fe; color: var(--blue-deep); border: 1px solid #cfe8f8; }
@@ -361,6 +367,7 @@ button:focus-visible, select:focus-visible, a:focus-visible { outline: 4px solid
 
 @media (max-width: 820px) {
   .lobby-header { height: 64px; padding: 0 12px; } .brand-badge { width: 38px; height: 38px; border-radius: 12px; } .game-brand b { font-size: 17px; } .game-brand small { display: none; }
+  .lobby-header { height: auto; min-height: 64px; padding: 8px 10px; flex-wrap: wrap; gap: 7px; } .subject-nav { order: 3; width: 100%; justify-content: center; } .subject-tab { flex: 1; justify-content: center; padding: 0 6px; }
   .nav-ghost { display: inline-flex; width: 38px; padding: 0; justify-content: center; font-size: 0; } .nav-ghost::after { content: "?"; font-size: 15px; font-weight: 900; } .nav-practice { height: 36px; padding: 0 10px; font-size: 9px; }
   .lobby > main { padding: 11px 9px 26px; }
   .hero { min-height: 0; padding: 25px 20px 22px; display: block; border-radius: 24px; } .hero h1 { font-size: 34px; margin: 13px 0 10px; } .hero-copy > p { font-size: 11px; line-height: 1.75; } .hero-actions { margin-top: 17px; } .hero-start, .hero-secondary { height: 45px; font-size: 10px; } .hero-features { margin-top: 16px; }
